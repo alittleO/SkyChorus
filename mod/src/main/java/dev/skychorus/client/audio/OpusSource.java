@@ -1,5 +1,6 @@
 package dev.skychorus.client.audio;
 
+import dev.skychorus.common.Told;
 import dev.skychorus.common.song.AudioProbe;
 import dev.skychorus.lib.concentus.OpusException;
 import dev.skychorus.lib.concentus.OpusMSDecoder;
@@ -25,14 +26,14 @@ final class OpusSource extends PacketSource {
         serial = file.getInt(14);
         int length = load(0, 0);
         if (length < 19 || !new String(packet, 0, 8, java.nio.charset.StandardCharsets.ISO_8859_1).equals("OpusHead")) {
-            throw new IllegalArgumentException("Ogg 里不是 Opus");
+            throw Told.bad("audio.opus.not");
         }
         ByteBuffer head = ByteBuffer.wrap(packet).order(java.nio.ByteOrder.LITTLE_ENDIAN);
         channels = head.get(9) & 255;
         int skip = head.getShort(10) & 0xFFFF, family = head.get(18) & 255;
         scale = (float)(Math.pow(10, head.getShort(16) / (20.0 * 256)) / 32768);
         if (packet[8] >>> 4 != 0 || channels < 1 || channels > 8 || family > 1 && channels > 2) {
-            throw new IllegalArgumentException("这种 Opus 还放不了，" + channels + " 声道，映射方式 " + family);
+            throw Told.bad("audio.opus.other", channels, family);
         }
         int streams = 1, coupled = channels - 1;
         short[] map = {0, 1};
@@ -42,12 +43,12 @@ final class OpusSource extends PacketSource {
             map = new short[channels];
             for (int i = 0; i < channels; i++) map[i] = (short)(head.get(21 + i) & 255);
         } else if (channels > 2) {
-            throw new IllegalArgumentException("Opus 的文件头不对");
+            throw Told.bad("audio.opus.head");
         }
         try {
             decoder = OpusMSDecoder.create(RATE, channels, streams, coupled, Arrays.copyOf(map, channels));
         } catch (OpusException e) {
-            throw new IllegalArgumentException("Opus 的文件头不对");
+            throw Told.bad("audio.opus.head");
         }
         index(skip);
     }
@@ -103,7 +104,7 @@ final class OpusSource extends PacketSource {
             if (last < 0 && (flags & 4) == 0) first = Math.max(0, granule - starts[count]);
             last = granule;
         }
-        if (count == 0) throw new IllegalArgumentException("Opus 文件不完整");
+        if (count == 0) throw Told.bad("audio.opus.cut");
         full = new float[Math.max(most, 5760) * channels];
         long total = last < 0 ? Long.MAX_VALUE : last - first - skip;
         ready(Arrays.copyOf(starts, count + 1), skip, total, WARM);

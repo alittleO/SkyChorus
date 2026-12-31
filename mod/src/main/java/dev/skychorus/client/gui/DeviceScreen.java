@@ -25,24 +25,21 @@ import org.lwjgl.glfw.GLFW;
 abstract class DeviceScreen extends Screen {
     /** 标题栏、播放条和状态行各占多高。 */
     private static final int HEADER = 32, BAR = 26, NOTE = 18;
-    /** 没有歌词可写时，右上角轮着写的几句话。 */
-    private static final int EPIGRAPHS = 8;
     protected final Studio studio;
     private final ItemStack icon;
     private final int wide, tall;
     protected int left, top, w, h;
     /** 标题栏右端留给按钮的宽度。 */
     int reserve;
+    /** 右上角写着的那句歌词，和它是什么时候换上的。 */
+    private String written = "";
+    private long since;
     private String note = "";
     private Component whole = Component.empty();
     private int noteColor = Ui.SOFT;
     /** 展开着的单子。没有时为 null。 */
     private Dropdown menu;
     private Scrubber scrubber;
-    /** 右上角写着的那句，和它是什么时候换上的。 */
-    private final Component epigraph = tr("epigraph." + (1 + (int)(Util.getMillis() / 1_000 % EPIGRAPHS)));
-    private String written = "";
-    private long since;
 
     DeviceScreen(Component title, Studio studio, ItemStack icon, int wide, int tall) {
         super(title);
@@ -169,20 +166,21 @@ abstract class DeviceScreen extends Screen {
         if (menu == null && font.width(note) > w - 2 * PAD && mouseX >= left + PAD && mouseX < left + w - PAD && mouseY >= top + h - 16 && mouseY < top + h - 3) Ui.hint(whole);
     }
 
-    /** 右上角轻轻写着正在唱的那一句。没有歌词时是一句闲话。 */
+    /** 右上角轻轻写着正在唱的那一句。没有在放歌、间奏里和没有歌词时都空着。 */
     private void murmur(GuiGraphics g, float from, boolean still) {
-        String sung = studio.sky().singing(), now = sung == null ? epigraph.getString() : sung;
+        String sung = studio.config().titleLyric.get() ? studio.sky().singing() : null, now = sung == null ? "" : sung;
         if (!now.equals(written)) {
             written = now;
             since = Util.getMillis();
         }
+        if (now.isEmpty()) return;
         float right = left + w - PAD - reserve, wide = Lettering.width(Lettering.TITLE, now, 10);
         if (wide < 0) {
             since = Util.getMillis();
             return;
         }
         float shown = still ? 1 : Math.min(1, (Util.getMillis() - since) / 900f);
-        Lettering.draw(g, Lettering.TITLE, now, Math.max(from, right - wide), top + 20, 10, right - from, Math.round(shown * (sung == null ? 150 : 215)) << 24 | (sung == null ? Ui.SOFT : Ui.MAIN) & 0xFFFFFF);
+        Lettering.draw(g, Lettering.TITLE, now, Math.max(from, right - wide), top + 20, 10, right - from, Math.round(shown * 215) << 24 | Ui.MAIN & 0xFFFFFF);
     }
 
     @Override

@@ -1,5 +1,6 @@
 package dev.skychorus.client.audio;
 
+import dev.skychorus.common.Told;
 import dev.skychorus.common.song.Bits;
 import dev.skychorus.common.song.Mp4;
 import java.nio.ByteBuffer;
@@ -29,7 +30,7 @@ final class AlacSource extends PacketSource {
         start = c[7] & 255;
         limit = c[8] & 255;
         if (channels < 1 || channels > 8 || bits != 16 && bits != 20 && bits != 24 && bits != 32) {
-            throw new IllegalArgumentException("这种 ALAC 还放不了，" + channels + " 声道 " + bits + " 位");
+            throw Told.bad("audio.alac.other", channels, bits);
         }
         rest = new int[packet];
         left = new int[packet];
@@ -38,7 +39,7 @@ final class AlacSource extends PacketSource {
         ready(even(at.length, packet), m.lead(), m.frames(), 0);
     }
 
-    @Override public String codec() { return "ALAC " + bits + " 位"; }
+    @Override public String codec() { return Told.say("audio.alac", bits); }
     @Override public int channels() { return channels; }
     @Override public String layout() { return LAYOUTS[channels]; }
     @Override public int sampleRate() { return sampleRate; }

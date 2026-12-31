@@ -1,5 +1,6 @@
 package dev.skychorus.client.debug;
 
+import dev.skychorus.common.Told;
 import dev.skychorus.common.song.Song;
 import dev.skychorus.common.timeline.Lyrics;
 import dev.skychorus.common.timeline.Show;
@@ -37,7 +38,7 @@ final class ShowDraft {
             else if (song.show() != null) events.addAll(read(song.show()));
         } catch (IllegalArgumentException e) {
             // 收件箱里的标记坏了，开播时已经提示过，从空白开始。
-            if (resume) throw new IOException("原有草案" + e.getMessage(), e);
+            if (resume) throw new IOException(Told.say("show.draft", e.getMessage()), e);
         }
         events.add(new Event(kind, ms, kind.duration, kind.strength));
         Files.createDirectories(folder);

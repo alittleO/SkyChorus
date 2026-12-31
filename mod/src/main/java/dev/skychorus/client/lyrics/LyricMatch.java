@@ -1,5 +1,7 @@
 package dev.skychorus.client.lyrics;
 
+import dev.skychorus.common.Told;
+
 /**
  * 歌词库里的一份候选。
  *
@@ -11,8 +13,11 @@ public record LyricMatch(String source, long id, String title, String artist, St
         return new LyricMatch(source, id, title, artist, album, seconds, full.worded, full.instrumental, full.text);
     }
 
+    /** 给玩家看的来源。source 会存进文件，不随语言变。 */
+    public String from() { return source.equals(NetEaseLyrics.NAME) ? Told.say("site.netease") : source; }
+
     public String describe() {
         long s = Math.round(seconds);
-        return "%s - %s（%s%s%s）".formatted(title, artist, s > 0 ? "%d:%02d，".formatted(s / 60, s % 60) : "", source, instrumental ? "，纯音乐" : worded ? "，逐字" : "");
+        return Told.say("match", title, artist, s > 0 ? Told.say("match.time", s / 60, "%02d".formatted(s % 60)) : "", from(), instrumental ? Told.say("match.instrumental") : worded ? Told.say("words.worded") : "");
     }
 }

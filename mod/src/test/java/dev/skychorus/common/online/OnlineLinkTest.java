@@ -5,11 +5,14 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import dev.skychorus.Fixtures;
 import dev.skychorus.common.online.OnlineLink.Kind;
 import dev.skychorus.common.online.OnlineLink.Site;
 import org.junit.Test;
 
 public class OnlineLinkTest {
+    static { Fixtures.speak("zh_cn"); }
+
     private static void is(String typed, Site site, Kind kind, String id) {
         OnlineLink link = OnlineLink.of(typed);
         assertEquals(typed, site + " " + kind + " " + id, link.site() + " " + link.kind() + " " + link.id());

@@ -3,6 +3,7 @@ package dev.skychorus.server.library;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.skychorus.SkyChorus;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.library.Catalog.Paper;
 import dev.skychorus.common.library.Catalog.Stage;
 import dev.skychorus.common.library.LibraryAction.Submit;
@@ -16,6 +17,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -62,7 +64,7 @@ public final class Submissions {
         for (Path home : homes) {
             try {
                 Held held = ServerFolder.read(home.resolve(RECORD), Held.CODEC);
-                if (!held.paper.id().equals(home.getFileName().toString())) throw new IOException("编号和目录名不一致");
+                if (!held.paper.id().equals(home.getFileName().toString())) throw Told.io("entry.folder");
                 if (held.paper.stage() == Stage.UPLOADING) ServerFolder.delete(home);
                 else found.put(held.paper.id(), held);
             } catch (IOException e) {
@@ -88,30 +90,30 @@ public final class Submissions {
     /** 收下一份投稿的登记，内容随后再传。不合规矩时说明原因。 */
     public Held open(UUID owner, String by, Submit request, ServerConfig.Quota quota) throws IOException {
         SongRef song = request.song();
-        if (!song.sane() || song.size() <= 0) throw new IOException("这首歌的信息不完整");
+        if (!song.sane() || song.size() <= 0) throw Told.io("entry.info");
         var track = library.recording(song.hash());
         boolean wordsOnly = request.wordsOnly() || track != null;
-        if (track == null && wordsOnly) throw new IOException("曲库里还没有这首录音，只能连录音一起投");
-        if (wordsOnly && (song.sheet().parts().isEmpty() || song.sheet().equals(track.current().sheet()))) throw new IOException("曲库里已经有这首歌了，歌词也一样");
-        if (!wordsOnly && song.size() > (long)quota.songMiB() << 20) throw new IOException("录音超过 " + quota.songMiB() + " MiB");
-        if (song.durationMs() > quota.minutes() * 60_000L) throw new IOException("录音超过 " + quota.minutes() + " 分钟");
+        if (track == null && wordsOnly) throw Told.io("entry.recording");
+        if (wordsOnly && (song.sheet().parts().isEmpty() || song.sheet().equals(track.current().sheet()))) throw Told.io("entry.same");
+        if (!wordsOnly && song.size() > (long)quota.songMiB() << 20) throw Told.io("entry.big", quota.songMiB());
+        if (song.durationMs() > quota.minutes() * 60_000L) throw Told.io("entry.long", quota.minutes());
         for (Part p : List.of(song.sheet().lyrics(), song.sheet().translation(), song.sheet().show())) {
-            if (p.present() && (p.size() <= 0 || p.size() > (long)quota.textKiB() << 10)) throw new IOException("歌词、译文和演出标记各不能超过 " + quota.textKiB() + " KiB");
+            if (p.present() && (p.size() <= 0 || p.size() > (long)quota.textKiB() << 10)) throw Told.io("entry.text", quota.textKiB());
         }
         Part cover = song.sheet().cover();
-        if (cover.present() && (cover.size() <= 0 || cover.size() > (long)quota.coverMiB() << 20)) throw new IOException("封面超过 " + quota.coverMiB() + " MiB");
+        if (cover.present() && (cover.size() <= 0 || cover.size() > (long)quota.coverMiB() << 20)) throw Told.io("entry.cover", quota.coverMiB());
         List<Held> waiting = all.values().stream().filter(Held::open).toList();
-        if (waiting.stream().filter(h -> h.owner.equals(owner)).count() >= quota.each()) throw new IOException("你已经有 " + quota.each() + " 份稿子在等审核");
-        if (waiting.stream().anyMatch(h -> h.paper.song().parts().equals(song.parts()))) throw new IOException("同样的稿子正在等审核");
+        if (waiting.stream().filter(h -> h.owner.equals(owner)).count() >= quota.each()) throw Told.io("entry.each", quota.each());
+        if (waiting.stream().anyMatch(h -> h.paper.song().parts().equals(song.parts()))) throw Told.io("entry.twice");
         String title = song.title().replaceAll("\\p{Cntrl}", " ").strip(), artist = request.artist().replaceAll("\\p{Cntrl}", " ").strip();
         if (artist.length() > 200) artist = artist.substring(0, 200);
         String source = request.source().replaceAll("\\p{Cntrl}", "").strip();
-        if (source.length() > 500) throw new IOException("来源的网址太长了");
+        if (source.length() > 500) throw Told.io("entry.source");
         String id;
         do id = UUID.randomUUID().toString().substring(0, 8);
         while (all.containsKey(id));
         var held = new Held(owner, new Paper(id, by, Stage.UPLOADING, new SongRef(song.hash(), song.file(), title, song.durationMs(), song.size(), "", 0, song.sheet()), artist, wordsOnly, "", source));
-        if (waiting.stream().mapToLong(Held::bytes).sum() + held.bytes() > (long)quota.totalMiB() << 20) throw new IOException("待审核的稿子太多，等服主处理一些再投");
+        if (waiting.stream().mapToLong(Held::bytes).sum() + held.bytes() > (long)quota.totalMiB() << 20) throw Told.io("entry.full");
         put(held);
         return held;
     }
@@ -124,16 +126,16 @@ public final class Submissions {
             Song files = files(held);
             if (files.audio() != null) {
                 AudioProbe probe = AudioProbe.read(files.audio());
-                if (!probe.type().equals(song.audio().type())) throw new IOException("录音其实是 " + probe.codec() + "，扩展名不对");
-                if (probe.durationMs() > quota.minutes() * 60_000L) throw new IOException("录音超过 " + quota.minutes() + " 分钟");
+                if (!probe.type().equals(song.audio().type())) throw Told.io("entry.type", probe.codec());
+                if (probe.durationMs() > quota.minutes() * 60_000L) throw Told.io("entry.long", quota.minutes());
                 song = new SongRef(song.hash(), song.file(), song.title(), probe.durationMs(), song.size(), "", 0, song.sheet());
             }
-            if (files.lyrics() != null) Library.checkWords(files.lyrics(), "歌词");
-            if (files.translation() != null) Library.checkWords(files.translation(), "译文");
+            if (files.lyrics() != null) Library.checkWords(files.lyrics(), Told.tr("word.lyrics"));
+            if (files.translation() != null) Library.checkWords(files.translation(), Told.tr("word.translation"));
             if (files.show() != null) Library.checkShow(files.show());
             if (files.cover() != null) Library.checkCover(files.cover());
         } catch (IOException e) {
-            return finish(held, Stage.REJECTED, e.getMessage());
+            return finish(held, Stage.REJECTED, Told.pack(Told.why(e)));
         }
         return put(held.at(Stage.PENDING, song, ""));
     }
@@ -150,26 +152,21 @@ public final class Submissions {
 
     public Held reject(String id, String reason) throws IOException {
         String why = reason.replaceAll("\\p{Cntrl}", " ").strip();
-        if (why.isEmpty()) throw new IOException("写一句退回的原因，投稿的人才知道怎么改");
+        if (why.isEmpty()) throw Told.io("entry.why");
         return finish(expect(id, Stage.PENDING), Stage.REJECTED, why.length() > 200 ? why.substring(0, 200) : why);
     }
 
     /** 投稿人自己撤回，或者没有传完。什么都不留。 */
     public void withdraw(String id) throws IOException {
         Held held = all.get(id);
-        if (held == null) throw new IOException("没有编号 " + id + " 的稿子");
+        if (held == null) throw Told.io("entry.none", id);
         remove(id);
     }
 
     private Held expect(String id, Stage stage) throws IOException {
         Held held = all.get(id);
-        if (held == null) throw new IOException("没有编号 " + id + " 的稿子");
-        if (held.paper.stage() != stage) throw new IOException("这份稿子已经" + switch (held.paper.stage()) {
-            case UPLOADING -> "在上传，还没传完";
-            case PENDING -> "传完了，正在等审核";
-            case APPROVED -> "通过了";
-            case REJECTED -> "退回了";
-        });
+        if (held == null) throw Told.io("entry.none", id);
+        if (held.paper.stage() != stage) throw Told.io("entry.already." + held.paper.stage().name().toLowerCase(Locale.ROOT));
         return held;
     }
 

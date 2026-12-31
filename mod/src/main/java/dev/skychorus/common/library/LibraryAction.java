@@ -60,7 +60,7 @@ public sealed interface LibraryAction {
         }
 
         private static final Codec<LibraryAction> ALL = Codec.STRING.<String>comapFlatMap(
-                name -> BY_NAME.containsKey(name) ? DataResult.success(name) : DataResult.error(() -> "没有这种请求 " + name), name -> name)
+                name -> BY_NAME.containsKey(name) ? DataResult.success(name) : DataResult.error(() -> "unknown request " + name), name -> name)
                 .dispatch("do", a -> NAMES.get(a.getClass()), BY_NAME::get);
 
         private Codecs() {}

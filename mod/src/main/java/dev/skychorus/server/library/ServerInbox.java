@@ -1,6 +1,7 @@
 package dev.skychorus.server.library;
 
 import com.mojang.serialization.Codec;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.song.Song;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -34,7 +35,7 @@ final class ServerInbox {
     /** 凭文件名找一首。只在目录里已有的文件中找，所以不会走到别处去。 */
     Song get(String file) throws IOException {
         Song song = Song.pair(Song.files(folder.inbox())).get(file.toLowerCase(Locale.ROOT));
-        if (song == null) throw new IOException("server/inbox 里没有 " + file);
+        if (song == null) throw Told.io("store.inbox", file);
         return song;
     }
 

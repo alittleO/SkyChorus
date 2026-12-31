@@ -3,6 +3,7 @@ package dev.skychorus.client.audio;
 import static org.lwjgl.openal.AL10.*;
 
 import dev.skychorus.SkyChorus;
+import dev.skychorus.common.Told;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -310,7 +311,7 @@ final class Playback implements Runnable {
             connect(name);
             jump(resume);
         } catch (IllegalStateException e) {
-            status = new Status("等待音频设备", resume, 0, 0, 0, 0, underruns, "无", "", appliedGain);
+            status = new Status(Told.say("device.waiting"), resume, 0, 0, 0, 0, underruns, Told.say("device.none"), "", appliedGain);
         }
     }
 

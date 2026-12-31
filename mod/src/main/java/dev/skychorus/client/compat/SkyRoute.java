@@ -1,6 +1,7 @@
 package dev.skychorus.client.compat;
 
 import dev.skychorus.client.sky.DemoState.Mode;
+import dev.skychorus.common.Told;
 
 /** 天空层这一帧画在哪里、用哪些深度裁切。只含数据和判断，不碰显卡，可以单测。 */
 public record SkyRoute(Kind kind, DepthSource near, DepthSource far, String note) {
@@ -29,14 +30,14 @@ public record SkyRoute(Kind kind, DepthSource near, DepthSource far, String note
     }
 
     static SkyRoute choose(Mode mode, boolean shaders, int width, int height, DepthSource near, FarDepth far) {
-        if (mode == Mode.SUBTITLE) return new SkyRoute(Kind.SUBTITLE, null, null, "手动选择小字幕");
+        if (mode == Mode.SUBTITLE) return new SkyRoute(Kind.SUBTITLE, null, null, Told.say("route.subtitle"));
         if (!composited(mode, shaders)) {
             return new SkyRoute(Kind.AFTER_SKY, null, null,
-                    shaders ? "强制在天空阶段绘制，光影可能把它盖掉" : "未启用光影，后画的地形会盖住它");
+                    shaders ? Told.say("route.sky") : Told.say("route.plain"));
         }
-        if (near == null) return hold("取不到近景深度");
+        if (near == null) return hold(Told.say("route.none"));
         if (near.width() != width || near.height() != height) {
-            return hold("近景深度 %dx%d 与画面 %dx%d 不符".formatted(near.width(), near.height(), width, height));
+            return hold(Told.say("route.near", near.width(), near.height(), width, height));
         }
         near = near.scaled(far.sceneX(), far.sceneY());
         return switch (far.kind()) {
@@ -48,8 +49,7 @@ public record SkyRoute(Kind kind, DepthSource near, DepthSource far, String note
                 boolean fits = Math.abs(source.width() - width * far.renderX()) <= 2
                         && Math.abs(source.height() - height * far.renderY()) <= 2;
                 yield fits ? new SkyRoute(Kind.POST_DUAL, near, source, far.note())
-                        : hold("远景深度 %dx%d 与画面 %dx%d 不符"
-                                .formatted(source.width(), source.height(), width, height));
+                        : hold(Told.say("route.far", source.width(), source.height(), width, height));
             }
         };
     }

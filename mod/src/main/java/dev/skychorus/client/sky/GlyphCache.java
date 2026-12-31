@@ -4,6 +4,7 @@ import static org.lwjgl.opengl.GL33C.*;
 
 import dev.skychorus.SkyChorus;
 import dev.skychorus.client.sky.TextRaster.Style;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.timeline.Scene.Need;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -92,7 +93,7 @@ final class GlyphCache {
 
     /** 实际用上的字体，选好后回调。在后台线程回调。 */
     void whenReady(Consumer<String> report) {
-        TextRaster.of(style).thenAccept(r -> report.accept(r.missing() == null ? "字体 " + r.mainFont() : r.missing() + "，改用 " + r.mainFont()));
+        TextRaster.of(style).thenAccept(r -> report.accept(r.missing() == null ? Told.say("glyph.font", r.mainFont()) : Told.say("glyph.instead", r.missing(), r.mainFont())));
     }
 
     /** 提前准备这一句。后台一画好就上传，轮到它出场时已经在显卡里。只在渲染线程调用。 */
@@ -146,8 +147,7 @@ final class GlyphCache {
     String describe() {
         long ready = entries.values().stream().filter(e -> e.texture != 0).count();
         long failed = entries.values().stream().filter(e -> e.texture == 0 && e.work != null && e.work.isCompletedExceptionally()).count();
-        return "字形 %d 句可用，%d 句准备中%s".formatted(ready, entries.size() - ready - failed,
-                failed == 0 ? "" : "，" + failed + " 句失败");
+        return Told.say("glyph.ready", ready, entries.size() - ready - failed, failed == 0 ? "" : Told.say("glyph.failed", failed));
     }
 
     private static int upload(TextBlock block) {

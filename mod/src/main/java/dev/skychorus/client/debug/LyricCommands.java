@@ -9,6 +9,7 @@ import dev.skychorus.client.audio.Playing;
 import dev.skychorus.client.audio.Track;
 import dev.skychorus.client.config.Config;
 import dev.skychorus.client.play.Lyricist;
+import dev.skychorus.common.Told;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 
@@ -45,22 +46,21 @@ public final class LyricCommands {
     private int status(CommandContext<CommandSourceStack> context) {
         Track track = songs.track();
         if (track == null) {
-            say(context, "没有在放歌");
+            say(context, Told.say("lyrics.idle"));
             return 0;
         }
         var lyrics = track.lyrics();
         if (lyrics.lines().isEmpty()) {
-            say(context, "%s 没有歌词。联网补词 %s".formatted(track.name(), config.online.show()));
+            say(context, Told.say("lyrics.without", track.name(), config.online.show()));
             return 1;
         }
-        say(context, "%s 的歌词来自 %s，%d 句%s%s。联网补词 %s".formatted(track.name(), track.origin(), lyrics.lines().size(),
-                lyrics.worded() ? "，逐字" : "", lyrics.translated() ? "，有译文" : "", config.online.show()));
+        say(context, Told.say("lyrics.from", track.name(), track.origin(), lyrics.lines().size(), lyrics.worded() ? Told.say("words.worded") : "", lyrics.translated() ? Told.say("words.translated") : "", config.online.show()));
         return 1;
     }
 
     private int list(CommandContext<CommandSourceStack> context) {
         if (words.candidates().isEmpty()) {
-            say(context, songs.track() == null ? "没有在放歌" : "还没有查过这首歌，先用 /skychorus lyrics fetch");
+            say(context, songs.track() == null ? Told.say("lyrics.idle") : Told.say("lyrics.unsearched"));
             return 0;
         }
         say(context).choices(words.candidates());

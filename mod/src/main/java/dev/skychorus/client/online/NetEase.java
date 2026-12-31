@@ -3,6 +3,7 @@ package dev.skychorus.client.online;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.skychorus.client.online.OnlineSong.Bar;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.online.OnlineLink;
 import dev.skychorus.common.online.OnlineLink.Site;
 import dev.skychorus.common.timeline.Lyrics;
@@ -33,7 +34,7 @@ public final class NetEase implements OnlineSource {
         JsonObject reply = web.json(base + path, HEADERS);
         long code = Json.number(reply, "code", 200);
         if (code == 200) return reply;
-        throw new IOException(code == 404 ? "网易云没有这个编号" : code == 401 || code == 20001 ? "这份歌单没有公开" : "网易云答复 " + code);
+        throw new IOException(code == 404 ? Told.say("netease.none") : code == 401 || code == 20001 ? Told.say("netease.private") : Told.say("netease.reply", code));
     }
 
     @Override
@@ -60,7 +61,7 @@ public final class NetEase implements OnlineSource {
             }
             default -> {
                 List<OnlineSong> found = details(List.of(link.id()));
-                if (found.isEmpty()) throw new IOException("网易云没有编号 " + link.id() + " 的歌");
+                if (found.isEmpty()) throw Told.io("netease.song", link.id());
                 return Page.of(found.getFirst());
             }
         }

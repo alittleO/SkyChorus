@@ -16,7 +16,7 @@ import java.util.List;
 
 /** 把一刻画面变成顶点。只做算术，不碰显卡和游戏对象，可以单测。 */
 final class SkyMesh {
-    /** 位置 3，像素偏移 2，纹理坐标 2，样式 4（类别、不透明度、暖色、高光到达的横坐标或虚化半径。星尘的后两项是面片与芯子之比、星芒的强弱，竖条的是有多高、亮光跑到几成高），颜色 3。 */
+    /** 位置 3，像素偏移 2，纹理坐标 2，样式 4（类别、不透明度、暖色、高光到达的横坐标或虚化半径。星尘的后两项是面片与芯子之比、星芒的强弱（竖条尾巴上的碎点另加 2），竖条的是有多高、亮光跑到几成高），颜色 3。 */
     static final int STRIDE = 15;
     /** 清晰的字分三次画：先是整行的护字晕，再是双数和单数的字。其余是星点、虚化的字、星尘、微光、竖条。 */
     static final int HALO = -2, ODD = -1, TEXT = 0, STAR = 1, SOFT = 2, MOTE = 3, GLOW = 4, BAR = 5;
@@ -50,6 +50,8 @@ final class SkyMesh {
     private static final float OVERHANG = 0.35f;
     /** 竖条四周留给光晕的宽度，以它底部的半宽为单位。 */
     static final float REACH = 3.2f;
+    /** 竖条的尾巴最远拖多长，字高的倍数。 */
+    static final float TAIL = 0.2f;
     private static final int WARM = 0xFFF0CF, COOL_STAR = 0xBFDBFF, WARM_STAR = 0xFFE8C2;
     private static final SkyLayout.Star[] STARS = SkyLayout.stars();
 
@@ -228,8 +230,8 @@ final class SkyMesh {
     }
 
     /**
-     * 字顶冒出的一根竖条。底部最亮最宽，往上渐渐收细变淡，整根连着。
-     * 横坐标从头到尾不动，先从字顶长出来，再缓缓升高，高度轻轻起伏，最后缩短熄灭。唱的位置一直往前走，前低后高，排成一道台阶。
+     * 字顶冒出的一小根竖条，尾巴碎成几粒闪光。底下是短而亮的一截，往上断成两三粒越来越小的碎点，连尾巴一起约有字高的三成。
+     * 横坐标从头到尾不动，先从字顶长出来，再缓缓升高，最后竖条先熄，碎点散开一点再灭。唱的位置一直往前走，前低后高，排成一道台阶。
      */
     private void bar(View view, Mote mote, TextBlock block, float fade) {
         int at = Math.clamp((int)mote.at(), 0, block.text().length() - 1), row = block.rowOf(at);
@@ -237,24 +239,37 @@ final class SkyMesh {
         float age = mote.age(), hold = mote.hold(), lived = mote.seconds();
         float a = part(mote, 13), b = part(mote, 29), c = part(mote, 53), d = part(mote, 97);
         // 露头时由短变长，收尾时越缩越短越细，而不是由淡变浓再变淡，否则会夹着灰影。
-        float grown = Math.min(1, lived * 12), end = Math.min(1, (1 - age) * 5), alpha = Math.min(1, grown * 3) * Math.min(1, end * 2.5f) * mote.alpha() * fade;
-        if (alpha < 0.004f) return;
+        float grown = Math.min(1, lived * 12), end = Math.clamp((0.95f - age) * 6, 0, 1), alpha = Math.min(1, grown * 3) * Math.min(1, end * 2.5f) * mote.alpha() * fade;
+        if (mote.alpha() * fade < 0.004f) return;
         // 下面几行夹在两行字中间，几乎不往上升，也短一些，最高也碰不到上一行。
         boolean under = row > 0;
-        float rise = (under ? 0.50f : 0.52f) + (0.22f + 0.20f * b + 0.12f * hold) * (1 - (float)Math.pow(1 - age, 1.7)) * (under ? 0.11f : 1);
+        float rise = (under ? 0.50f : 0.52f) + (0.20f + 0.18f * b + 0.10f * hold) * (1 - (float)Math.pow(1 - age, 1.7)) * (under ? 0.11f : 1) + (under ? 0 : 0.07f * c);
         // 像音量表一样一高一低，各有各的快慢。
         float beat = 0.86f + 0.14f * (float)Math.sin(lived * (7 + 5 * d) + 6.28f * c);
-        float tall = glyph * (0.05f + (0.17f + 0.26f * a + 0.10f * hold) * Math.min(1, lived * 3.2f) * beat * end) * (under ? 0.44f : 1);
+        float fit = under ? 0.6f : 1, tall = glyph * (0.02f + (0.05f + 0.06f * a + 0.03f * hold) * Math.min(1, lived * 4) * beat * end) * fit;
         // 半宽先按屏幕像素定下限，再换回远幕上的长度。
         float pixels = view.size * view.focal;
-        float wide = Math.max(0.95f * view.height / 1080f, glyph * pixels * (0.027f + 0.007f * c) * (1 + 0.15f * view.daylight)) * (0.5f + 0.5f * end) * (0.5f + 0.5f * grown) / pixels;
+        float wide = Math.max(0.95f * view.height / 1080f, glyph * pixels * (0.027f + 0.007f * c) * (1 + 0.15f * view.daylight)) * (0.5f + 0.5f * grown) / pixels;
         float x = head(block, mote.at(), mote.phase(), view.widest), low = middle + glyph * rise, edge = wide * REACH, s = view.size;
-        // 亮光沿着竖条一遍遍往上跑，走到头再从下面起。
-        float shine = (lived * (1.3f + 0.6f * d) + c) % 1 * 1.8f - 0.4f;
+        // 亮光从底下一遍遍往上跑，跑出竖条以后把碎点一粒粒点亮。单位是从底下到尾巴尖的长度。
+        float tail = glyph * fit * TAIL, shine = (lived * (1.1f + 0.5f * d) + c) % 1 * 1.6f - 0.2f;
         tint(spark(view, mote.tone(), mote.at(), hold, block));
-        quad(dome.at((x - edge) * s, (low - edge) * s, middle * s), dome.at((x + edge) * s, (low - edge) * s, middle * s),
+        if (alpha >= 0.004f) quad(dome.at((x - edge) * s, (low - edge) * s, middle * s), dome.at((x + edge) * s, (low - edge) * s, middle * s),
                 dome.at((x + edge) * s, (low + tall + edge) * s, middle * s), dome.at((x - edge) * s, (low + tall + edge) * s, middle * s),
-                0, -REACH, -REACH, REACH, tall / wide + REACH, BAR, alpha, tall / wide, shine);
+                0, -REACH, -REACH, REACH, tall / wide + REACH, BAR, alpha, tall / wide, shine * (tall + tail) / tall);
+        float loose = Math.clamp(age * 4 - 3, 0, 1);
+        for (int k = 0; k < (d < 0.5f ? 2 : 3); k++) {
+            float n = part(mote, 131 + 38 * k), m = part(mote, 211 + 46 * k);
+            // 尾巴跟着竖条一粒一粒长出来，竖条熄了以后才散。
+            float out = Math.clamp((lived - 0.06f - 0.05f * k) * 10, 0, 1), left = Math.min(1, (1 - age) * (7 - k));
+            float up = tail * (0.38f + 0.31f * k + 0.08f * n + 0.25f * loose * m), aside = wide * (2 * m - 1) * (0.35f + 0.3f * k + 1.6f * loose);
+            float near = (tall + up) / (tall + tail) - shine, own = (float)Math.pow(0.5 + 0.5 * Math.sin(lived * (8 + 7 * n) + 6.28f * m), 3);
+            float glint = Math.max(own, (float)Math.exp(-40 * near * near)), lit = out * Math.min(1, left * 2) * (0.66f + 0.34f * glint) * mote.alpha() * fade;
+            if (lit < 0.004f) continue;
+            float core = Math.max(0.55f * view.height / 1080f, wide * pixels * (0.74f - 0.15f * k) * (0.8f + 0.35f * glint) * (0.4f + 0.6f * left)), reach = 6;
+            Direction spot = dome.at((x + aside) * s, (low + tall + up) * s, middle * s);
+            quad(spot, spot, spot, spot, core * reach, -1, -1, 1, 1, MOTE, lit, reach, 2 + glint);
+        }
     }
 
     /**

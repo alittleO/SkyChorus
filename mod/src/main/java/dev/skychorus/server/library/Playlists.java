@@ -2,6 +2,7 @@ package dev.skychorus.server.library;
 
 import com.mojang.serialization.Codec;
 import dev.skychorus.SkyChorus;
+import dev.skychorus.common.Told;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -45,7 +46,7 @@ public final class Playlists {
 
     /** 加在末尾。歌单不存在时新建。 */
     public void add(String name, String track) throws IOException {
-        if (!NAME.matcher(name).matches()) throw new IOException("歌单名只能用文字、数字、空格和横线，最多 31 个字");
+        if (!NAME.matcher(name).matches()) throw Told.io("list.name");
         List<String> next = new ArrayList<>(tracks(name));
         next.add(track);
         put(name, next);
@@ -54,7 +55,7 @@ public final class Playlists {
     /** 去掉一首。去掉最后一首时，歌单也一起没了。 */
     public void remove(String name, String track) throws IOException {
         List<String> next = new ArrayList<>(tracks(name));
-        if (!next.removeIf(track::equals)) throw new IOException("歌单里没有这首歌");
+        if (!next.removeIf(track::equals)) throw Told.io("list.track");
         put(name, next);
     }
 

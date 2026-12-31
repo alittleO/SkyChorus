@@ -2,6 +2,7 @@ package dev.skychorus.client.online;
 
 import com.google.gson.JsonObject;
 import dev.skychorus.client.online.OnlineSong.Bar;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.online.OnlineLink;
 import dev.skychorus.common.online.OnlineLink.Site;
 import java.io.IOException;
@@ -28,7 +29,7 @@ final class Bilibili implements OnlineSource {
     private JsonObject ask(String path) throws IOException, InterruptedException {
         JsonObject reply = web.json(base + path, HEADERS);
         long code = Json.number(reply, "code", -1);
-        if (code != 0) throw new IOException(code == -404 || code == 62002 || code == 62004 ? "B 站没有这个视频，或者它不公开" : "B 站答复 " + code + "，" + Json.text(reply, "message"));
+        if (code != 0) throw new IOException(code == -404 || code == 62002 || code == 62004 ? Told.say("bilibili.none") : Told.say("bilibili.reply", code, Json.text(reply, "message")));
         return Json.at(reply, "data") instanceof JsonObject data ? data : new JsonObject();
     }
 
@@ -49,7 +50,7 @@ final class Bilibili implements OnlineSource {
             out.add(new OnlineSong(Site.BILIBILI, bvid + "/" + Json.text(p, "cid"), name, by, "", Json.number(p, "duration", 0) * 1000, cover.isEmpty() ? "" : cover + "@800w.jpg",
                     "https://www.bilibili.com/video/" + bvid + (number > 1 ? "?p=" + number : ""), bar));
         }
-        if (out.isEmpty()) throw new IOException("这个视频里没有可以放的内容");
+        if (out.isEmpty()) throw Told.io("bilibili.empty");
         if (link.page() > 0 && link.page() <= out.size()) return Page.of(out.get(link.page() - 1));
         return out.size() == 1 ? Page.of(out.getFirst()) : new Page(title, out);
     }
@@ -61,7 +62,7 @@ final class Bilibili implements OnlineSource {
         // 只解得开普通的 AAC。最低那一档是 HE-AAC，听起来发闷，排在最后。
         List<JsonObject> found = new ArrayList<>(Json.list(reply, "dash.audio"));
         found.sort(Comparator.comparing((JsonObject a) -> !Json.text(a, "codecs").equals("mp4a.40.2")).thenComparing(a -> -Json.number(a, "bandwidth", 0)));
-        if (found.isEmpty()) throw new IOException("这个视频没有单独的声音可取");
+        if (found.isEmpty()) throw Told.io("bilibili.audio");
         // 前面的地址常常是临时的边缘节点，备用的主站地址更稳。
         Set<String> audio = new LinkedHashSet<>();
         JsonObject best = found.getFirst();

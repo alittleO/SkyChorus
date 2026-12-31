@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.skychorus.SkyChorus;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.online.Sources;
 import dev.skychorus.common.protocol.Payloads.Limits;
 import java.io.IOException;
@@ -95,7 +96,7 @@ public record ServerConfig(String id, Quota quota, Speed speed, String mirror, b
             URI uri = URI.create(text.strip());
             String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
             if (!scheme.equals("https") && !scheme.equals("http") || uri.getHost() == null || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null) {
-                throw new IllegalArgumentException("只能是 http 或 https 目录");
+                throw Told.bad("config.mirror");
             }
             return uri.toString().endsWith("/") ? uri.toString() : uri + "/";
         } catch (IllegalArgumentException e) {
@@ -120,7 +121,7 @@ public record ServerConfig(String id, Quota quota, Speed speed, String mirror, b
     void admit(String source) throws IOException {
         if (source.isEmpty() || Sources.allowed(sources, source)) return;
         String host = Sources.host(source);
-        throw new IOException(host == null ? "这首歌的来源写得不对" : "这首歌取自 " + host + "，服主还没有允许这个来源。服主可以用 /skystation source add " + host + " 放行");
+        throw Told.io(host == null ? Told.tr("source.wrong") : Told.tr("source.closed", host, host));
     }
 
     /** @param name 为 null 时从名单里去掉 */

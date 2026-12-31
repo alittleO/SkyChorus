@@ -9,6 +9,7 @@ import dev.skychorus.client.config.Config;
 import dev.skychorus.client.config.Setting;
 import dev.skychorus.client.config.Setting.Range;
 import dev.skychorus.client.sky.SkyRenderer;
+import dev.skychorus.common.Told;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -36,28 +37,28 @@ public final class ConfigCommands {
         }
         root.then(Commands.literal("reset").executes(c -> {
             config.resetAll();
-            return changed(c, "全部设置已恢复默认");
+            return changed(c, Told.say("config.reset"));
         }));
         root.then(Commands.literal("reload").executes(c -> {
             config.load();
-            return changed(c, "已重新读取 " + config.file().getFileName());
+            return changed(c, Told.say("config.read", config.file().getFileName()));
         }));
         dispatcher.register(Commands.literal("skychorus").then(root));
     }
 
     private int list(CommandContext<CommandSourceStack> context) {
-        say(context, "点一下填入命令。文件在 " + config.file());
+        say(context, Told.say("config.list", config.file()));
         for (Setting<?> s : config.all()) {
-            context.getSource().sendSuccess(() -> Component.literal("  " + s.key + " = " + s.show() + "  " + s.note).withStyle(style ->
+            context.getSource().sendSuccess(() -> Component.literal("  " + s.key + " = " + s.show() + "  " + s.note()).withStyle(style ->
                     style.withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/skychorus config " + s.key + " "))), false);
         }
         return config.all().size();
     }
 
     private int show(CommandContext<CommandSourceStack> context, Setting<?> s) {
-        String choices = s instanceof Range r ? "，可填 " + r.min + " 到 " + r.max
-                : s instanceof Setting.Text ? "" : "，可填 " + String.join("、", s.options());
-        say(context, s.key + " = " + s.show() + "。" + s.note + choices);
+        String choices = s instanceof Range r ? Told.say("config.range", r.min, r.max)
+                : s instanceof Setting.Text ? "" : Told.say("config.choices", String.join(Told.say("comma"), s.options()));
+        say(context, Told.say("config.line", s.key, s.show(), s.note(), choices));
         return 1;
     }
 
@@ -65,7 +66,7 @@ public final class ConfigCommands {
         try {
             s.parse(value);
         } catch (IllegalArgumentException e) {
-            say(context, s.key + " " + e.getMessage());
+            say(context, Told.say("config.refused", s.key, e.getMessage()));
             return 0;
         }
         return changed(context, s.key + " = " + s.show(), s == config.font || s == config.fontCustom || s == config.latin || s == config.latinCustom);

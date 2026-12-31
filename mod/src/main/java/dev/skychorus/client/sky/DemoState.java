@@ -4,7 +4,9 @@ import dev.skychorus.common.station.Aim;
 import dev.skychorus.common.timeline.DemoTimeline;
 import dev.skychorus.common.timeline.DemoTimeline.Demo;
 import dev.skychorus.common.timeline.Scene;
+import java.util.List;
 import java.util.Objects;
+import net.minecraft.client.Minecraft;
 
 /** 歌词方位、绘制模式，以及没有音频时的演示。渲染路径怎么切换都不影响这里的进度。 */
 public final class DemoState {
@@ -19,6 +21,8 @@ public final class DemoState {
     /** 听着广播时自己调过高度。方位仍跟着广播。 */
     private boolean raised;
     public long start;
+    /** 演示用中文句子。每次开始演示时照客户端的语言定。 */
+    private boolean chinese = true;
 
     public float yaw() { return guide == null ? yaw : guide.yaw(); }
     public float elevation() { return guide == null || raised ? elevation : guide.elevation(); }
@@ -55,10 +59,13 @@ public final class DemoState {
     public void play(Demo next, float yaw) {
         if (next != Demo.OFF) anchorIfNeeded(yaw);
         demo = next;
+        Minecraft mc = Minecraft.getInstance();
+        chinese = mc == null || mc.getLanguageManager().getSelected().matches("zh_.*|lzh");
         start = System.nanoTime();
     }
 
     public long millis() { return Math.max(0L, (System.nanoTime() - start) / 1_000_000); }
 
-    Scene scene() { return demo == Demo.OFF ? null : DemoTimeline.scene(demo, millis()); }
+    Scene scene() { return demo == Demo.OFF ? null : DemoTimeline.scene(demo, millis(), chinese); }
+    List<Scene.Need> upcoming() { return DemoTimeline.upcoming(demo, millis(), chinese); }
 }

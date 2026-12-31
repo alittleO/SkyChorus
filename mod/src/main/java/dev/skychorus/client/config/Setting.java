@@ -2,22 +2,25 @@ package dev.skychorus.client.config;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
+import dev.skychorus.common.Told;
 import java.util.List;
 import java.util.Locale;
 
 /** 一项设置。知道自己的名字、说明、取值范围，以及怎么读写。 */
 public abstract sealed class Setting<T> {
-    public final String key, note;
+    public final String key;
     private final T fallback;
     private volatile T value;
     private final Runnable changed;
 
-    private Setting(String key, String note, T fallback, Runnable changed) {
+    private Setting(String key, T fallback, Runnable changed) {
         this.key = key;
-        this.note = note;
         this.fallback = value = fallback;
         this.changed = changed;
     }
+
+    /** 给玩家看的说明，写在语言文件里。 */
+    public final String note() { return Told.say("note." + key); }
 
     public final T get() { return value; }
 
@@ -43,14 +46,14 @@ public abstract sealed class Setting<T> {
     public abstract List<String> options();
 
     public static final class Toggle extends Setting<Boolean> {
-        Toggle(String key, String note, boolean fallback, Runnable changed) { super(key, note, fallback, changed); }
+        Toggle(String key, boolean fallback, Runnable changed) { super(key, fallback, changed); }
 
         @Override
         Boolean read(String text) {
             return switch (text.toLowerCase(Locale.ROOT)) {
                 case "on", "true", "开" -> true;
                 case "off", "false", "关" -> false;
-                default -> throw new IllegalArgumentException("只能是 on 或 off");
+                default -> throw Told.bad("config.toggle");
             };
         }
 
@@ -62,8 +65,8 @@ public abstract sealed class Setting<T> {
     public static final class Range extends Setting<Integer> {
         public final int min, max;
 
-        Range(String key, String note, int fallback, int min, int max, Runnable changed) {
-            super(key, note, fallback, changed);
+        Range(String key, int fallback, int min, int max, Runnable changed) {
+            super(key, fallback, changed);
             this.min = min;
             this.max = max;
         }
@@ -74,7 +77,7 @@ public abstract sealed class Setting<T> {
             try {
                 return (int)Math.clamp(Math.round(Double.parseDouble(text)), min, max);
             } catch (NumberFormatException e) {
-                throw new IllegalArgumentException("只能是 " + min + " 到 " + max + " 的数字");
+                throw Told.bad("config.number", min, max);
             }
         }
 
@@ -86,15 +89,15 @@ public abstract sealed class Setting<T> {
     public static final class Choice<E extends Enum<E>> extends Setting<E> {
         private final Class<E> type;
 
-        Choice(String key, String note, E fallback, Runnable changed) {
-            super(key, note, fallback, changed);
+        Choice(String key, E fallback, Runnable changed) {
+            super(key, fallback, changed);
             type = fallback.getDeclaringClass();
         }
 
         @Override
         E read(String text) {
             for (E e : type.getEnumConstants()) if (name(e).equals(text.toLowerCase(Locale.ROOT))) return e;
-            throw new IllegalArgumentException("只能是 " + String.join("、", options()));
+            throw Told.bad("config.choice", String.join(Told.say("comma"), options()));
         }
 
         private static String name(Enum<?> e) { return e.name().toLowerCase(Locale.ROOT); }
@@ -103,13 +106,13 @@ public abstract sealed class Setting<T> {
     }
 
     public static final class Text extends Setting<String> {
-        Text(String key, String note, Runnable changed) { super(key, note, "", changed); }
+        Text(String key, Runnable changed) { super(key, "", changed); }
 
         @Override
         String read(String text) {
             // 从资源管理器复制来的路径两端带引号。
             if (text.length() > 1 && text.startsWith("\"") && text.endsWith("\"")) text = text.substring(1, text.length() - 1);
-            if (text.length() > 500) throw new IllegalArgumentException("太长了");
+            if (text.length() > 500) throw Told.bad("config.long");
             return text;
         }
 

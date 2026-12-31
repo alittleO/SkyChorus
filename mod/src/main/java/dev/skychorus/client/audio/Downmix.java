@@ -1,5 +1,6 @@
 package dev.skychorus.client.audio;
 
+import dev.skychorus.common.Told;
 import java.util.List;
 
 /**
@@ -59,7 +60,7 @@ final class Downmix implements PcmSource {
         return n;
     }
 
-    @Override public String codec() { return from.codec() + "，" + left.length + " 声道混成"; }
+    @Override public String codec() { return Told.say("audio.mixed", from.codec(), left.length); }
     @Override public int channels() { return 2; }
     @Override public List<String> notes() { return from.notes(); }
     @Override public int sampleRate() { return from.sampleRate(); }

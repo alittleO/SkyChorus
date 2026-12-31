@@ -30,10 +30,8 @@ final class FontMenu {
 
     /** 除了写出来的名字，还能用这些字找到：拼音、另一种叫法、是哪一类。 */
     private static final Map<String, String> ALSO = Map.ofEntries(
-            Map.entry("ZHUQUE", "zhuque fangsong"), Map.entry("CINEMA", "dianying songti 思源宋体 noto serif source han"), Map.entry("WENKAI", "xiawu wenkai lxgw kaiti 楷体"),
-            Map.entry("YOZAI", "youzai yozai shouxie 手写"), Map.entry("SMILEY", "deyihei smiley sans heiti 黑体"), Map.entry("QIUHONG", "yanshi qiuhong slide xingkai 行楷 毛笔 maobi"),
-            Map.entry("CHUNFENG", "yanshi chunfeng slide xingkai 行楷 毛笔 maobi"), Map.entry("FOXI", "yanshi foxi slide fu 毛笔 maobi"), Map.entry("LONGCANG", "longcang xingshu 行书 毛笔 maobi"),
-            Map.entry("ZHIMANG", "zhimang xingshu xingcao 行草 毛笔 maobi"), Map.entry("MASHAN", "mashanzheng kaishu shufa 书法 毛笔 maobi"), Map.entry("LIUJIAN", "liujian maocao caoshu 草书 毛笔 maobi"),
+            Map.entry("ZHUQUE", "zhuque fangsong"), Map.entry("CHUNFENG", "yanshi chunfeng slide xingkai 行楷 毛笔 maobi"), Map.entry("LONGCANG", "longcang xingshu 行书 毛笔 maobi"),
+            Map.entry("YOZAI", "youzai yozai shouxie 手写"), Map.entry("KAI", "xitong kaiti kaishu 楷书"),
             Map.entry("INSTRUMENT", "衬线 chenxian"), Map.entry("CORMORANT", "衬线 chenxian"), Map.entry("BODONI", "衬线 chenxian"), Map.entry("DMSERIF", "衬线 chenxian"),
             Map.entry("SANS", "xitong heiti sans"), Map.entry("SYSTEM", "xitong songti serif"), Map.entry("AUTO", "sui auto"));
 

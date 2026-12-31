@@ -7,6 +7,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonParser;
+import dev.skychorus.Fixtures;
 import dev.skychorus.client.compat.NetMusicDiscs.Disc;
 import dev.skychorus.client.online.OnlineSong.Bar;
 import dev.skychorus.common.online.OnlineLink.Site;
@@ -19,6 +20,8 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 public class NetMusicDiscsTest {
+    static { Fixtures.speak("zh_cn"); }
+
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
 
     private static Disc disc(String json) { return NetMusicDiscs.read(JsonParser.parseString(json), false); }

@@ -5,6 +5,7 @@ import dev.skychorus.client.depot.Depot.Progress;
 import dev.skychorus.client.online.OnlineSource.Barred;
 import dev.skychorus.client.online.OnlineSource.Page;
 import dev.skychorus.client.online.OnlineSource.Take;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.online.OnlineLink;
 import dev.skychorus.common.online.OnlineLink.Kind;
 import dev.skychorus.common.online.OnlineLink.Site;
@@ -91,7 +92,7 @@ public final class Online {
         for (int i = 0; link.kind() == Kind.SHORT; i++) {
             String to = i < 3 ? web.next(link.link(), Map.of()) : null;
             link = to == null ? null : OnlineLink.of(to);
-            if (link == null) throw new IOException("这个短链接打不开，可能已经失效");
+            if (link == null) throw Told.io("fetch.short");
         }
         return link.site() == Site.DIRECT ? Page.of(OnlineSong.direct(link)) : sources.get(link.site()).open(link);
     }
@@ -116,12 +117,12 @@ public final class Online {
         Song had = cache.load(f.song);
         if (had != null) return had;
         OnlineSong song = whole(f.song);
-        if (song.bar() != null) throw new IOException(song.refusal(song.bar()));
+        if (song.bar() != null) throw song.refusal(song.bar());
         Take take;
         try {
             take = song.site() == Site.DIRECT ? new Take(List.of(song.link()), Map.of(), null) : sources.get(song.site()).take(song);
         } catch (Barred e) {
-            throw new IOException(song.refusal(e.bar));
+            throw song.refusal(e.bar);
         }
         Path home = cache.home(song);
         Files.createDirectories(home);
@@ -165,7 +166,7 @@ public final class Online {
                 if (f.dropped) break;
             }
         }
-        throw last == null ? new IOException("没有拿到音频地址") : last;
+        throw last == null ? Told.io("fetch.address") : last;
     }
 
     /** 收到的是不是能放的录音，是不是完整的一首。返回真正的格式。 */
@@ -175,9 +176,9 @@ public final class Online {
             head = in.readNBytes(256);
         }
         String text = new String(head, java.nio.charset.StandardCharsets.ISO_8859_1).stripLeading().toLowerCase(java.util.Locale.ROOT);
-        if (text.startsWith("<") || text.startsWith("{") || text.startsWith("#extm3u")) throw new IOException("这个网址给的不是音频文件");
+        if (text.startsWith("<") || text.startsWith("{") || text.startsWith("#extm3u")) throw Told.io("fetch.kind");
         AudioProbe probe = AudioProbe.read(file);
-        if (song.durationMs() > 60_000 && probe.durationMs() < song.durationMs() * 0.7) throw new IOException("《" + song.title() + "》在" + song.site().title + "只给试听片段，没有放");
+        if (song.durationMs() > 60_000 && probe.durationMs() < song.durationMs() * 0.7) throw Told.io("fetch.sample", song.title(), song.site().title());
         return probe.type();
     }
 
@@ -205,8 +206,8 @@ public final class Online {
     }
 
     private static String reason(Exception e) {
-        if (e instanceof java.net.http.HttpTimeoutException) return "对方太久没有答复";
-        if (e instanceof java.net.ConnectException) return "连不上，看看网络通不通";
-        return e.getMessage() == null ? "没有取到，" + e.getClass().getSimpleName() : e.getMessage();
+        if (e instanceof java.net.http.HttpTimeoutException) return Told.say("fetch.slow");
+        if (e instanceof java.net.ConnectException) return Told.say("fetch.offline");
+        return e.getMessage() == null ? Told.say("fetch.failed", e.getClass().getSimpleName()) : e.getMessage();
     }
 }

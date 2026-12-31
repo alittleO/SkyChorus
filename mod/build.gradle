@@ -22,7 +22,7 @@ buildscript {
 plugins { id 'java-library' }
 
 group = 'dev.skychorus'
-version = '0.6.0+mc1.21.1'
+version = '0.7.0+mc1.21.1'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 // 第三方的 Opus 解码器单独一个源码集，看不到游戏和 Mod 的类，编译好后一起放进成品。
@@ -72,6 +72,8 @@ if (useDev) {
         compileOnly files(localGame, modules)
         // 世界音响总表的存档要用真正的 NBT 来测，单测运行时也带上游戏类库。
         testImplementation files(localGame, modules)
+        // 游戏的语言表要靠它才加载得起来。
+        testRuntimeOnly files(new File(localLibs, 'org/apache/logging/log4j/log4j-api/2.22.1/log4j-api-2.22.1.jar'))
     }
     logger.lifecycle('SkyChorus | Minecraft 1.21.1 / NeoForge 21.1.264 (local, compileOnly)')
 }
@@ -86,5 +88,13 @@ tasks.withType(JavaCompile).configureEach {
 def bundled = fileTree(new File(gradle.gradleHomeDir, 'lib')) { include 'junit-4.13.2.jar', 'hamcrest-core-1.3.jar' }
 if (bundled.files.size() < 2) repositories { mavenCentral() }
 dependencies { testImplementation bundled.files.size() < 2 ? 'junit:junit:4.13.2' : bundled }
-test { useJUnit(); maxParallelForks = 4; testLogging { events 'passed', 'failed', 'skipped' } }
-jar { preserveFileTimestamps = false; reproducibleFileOrder = true }
+test { useJUnit(); maxParallelForks = Math.max(1, Runtime.runtime.availableProcessors().intdiv(2)); testLogging { events 'passed', 'failed', 'skipped' } }
+jar {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    // 许可文件放在工程根目录，随成品一起带走。
+    from(projectDir.parentFile) {
+        include 'LICENSE', 'THIRD_PARTY_LICENSES.md'
+        into 'META-INF'
+    }
+}

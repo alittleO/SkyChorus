@@ -1,9 +1,11 @@
 package dev.skychorus.common.timeline;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import dev.skychorus.common.timeline.DemoTimeline.Demo;
+import java.util.regex.Pattern;
 import org.junit.Test;
 
 public class DemoTimelineTest {
@@ -34,7 +36,7 @@ public class DemoTimelineTest {
         long round = (long)PERIOD * DemoTimeline.count();
         assertEquals(DemoTimeline.count() - 1, DemoTimeline.at(Demo.CYCLE, round - 1).line());
         assertEquals(0, DemoTimeline.at(Demo.CYCLE, round).line());
-        assertEquals(DemoTimeline.line(0), DemoTimeline.line(DemoTimeline.count()));
+        assertEquals(DemoTimeline.line(0, true), DemoTimeline.line(DemoTimeline.count(), true));
     }
 
     @Test
@@ -50,4 +52,21 @@ public class DemoTimelineTest {
         assertEquals(0, last, 1e-6);
         assertEquals(0, DemoTimeline.at(Demo.BLOOM, 60_000).pulse(), 0);
     }
+
+    /** 英文客户端看到的都是英文，长短、时间和特效都跟着中文那一份。 */
+    @Test
+    public void englishClientsGetEnglishLines() {
+        for (Demo demo : Demo.values()) {
+            if (demo == Demo.OFF) continue;
+            for (long t = 0; t < DemoTimeline.SONG_PERIOD; t += 50) {
+                Scene english = DemoTimeline.scene(demo, t, false), chinese = DemoTimeline.scene(demo, t, true);
+                assertFalse(demo + " " + t + " " + english, HAN.matcher(english.toString()).find());
+                assertEquals(demo + " " + t, chinese.cues().size(), english.cues().size());
+            }
+        }
+        for (var need : DemoTimeline.upcoming(Demo.SONG, 0, false)) assertFalse(HAN.matcher(need.toString()).find());
+        assertTrue(HAN.matcher(DemoTimeline.scene(Demo.STATIC, 0, true).toString()).find());
+    }
+
+    private static final Pattern HAN = Pattern.compile("\\p{IsHan}");
 }

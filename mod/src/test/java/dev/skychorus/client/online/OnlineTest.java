@@ -28,6 +28,8 @@ import org.junit.rules.TemporaryFolder;
 
 /** 从找到歌、取来、放进缓存，到存进收件箱。全部在本机上走一遍。 */
 public class OnlineTest {
+    static { Fixtures.speak("zh_cn"); }
+
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
     private static final byte[] PNG = {(byte)0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0};
     private final LinkedBlockingQueue<Runnable> main = new LinkedBlockingQueue<>();

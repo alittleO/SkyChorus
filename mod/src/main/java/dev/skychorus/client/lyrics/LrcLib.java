@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.timeline.Lyrics;
 import java.io.IOException;
 import java.net.URI;
@@ -84,15 +85,15 @@ public final class LrcLib implements LyricProvider {
         var reply = client.send(request, BodyHandlers.ofInputStream());
         try (var body = reply.body()) {
             if (reply.statusCode() == 404) return null;
-            if (reply.statusCode() == 429) throw new IOException("歌词库说请求太频繁，过一会儿再试");
-            if (reply.statusCode() != 200) throw new IOException("歌词库返回 " + reply.statusCode());
+            if (reply.statusCode() == 429) throw Told.io("words.busy");
+            if (reply.statusCode() != 200) throw Told.io("words.reply", reply.statusCode());
             byte[] bytes = body.readNBytes(MAX_REPLY + 1);
-            if (bytes.length > MAX_REPLY) throw new IOException("歌词库的回复过大");
+            if (bytes.length > MAX_REPLY) throw Told.io("words.big");
             JsonElement json = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8));
-            if (json.isJsonPrimitive()) throw new JsonParseException("不是对象或列表");
+            if (json.isJsonPrimitive()) throw new JsonParseException(Told.say("words.shape"));
             return json;
         } catch (JsonParseException e) {
-            throw new IOException("歌词库的回复读不懂", e);
+            throw new IOException(Told.say("words.unread"), e);
         }
     }
 

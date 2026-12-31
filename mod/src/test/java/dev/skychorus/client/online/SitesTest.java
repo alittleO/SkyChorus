@@ -5,6 +5,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import dev.skychorus.Fixtures;
 import dev.skychorus.client.online.OnlineSong.Bar;
 import dev.skychorus.client.online.OnlineSource.Barred;
 import dev.skychorus.common.online.OnlineLink;
@@ -17,6 +18,8 @@ import org.junit.Test;
 
 /** 各平台的回复怎么读。回复的样子照真的写，歌名和歌词是编的。 */
 public class SitesTest {
+    static { Fixtures.speak("zh_cn"); }
+
     private final Web web = new Web(a -> true);
     private FakeSite site;
     private NetEase netease;

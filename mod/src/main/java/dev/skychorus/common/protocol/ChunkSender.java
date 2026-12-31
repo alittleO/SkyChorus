@@ -1,5 +1,6 @@
 package dev.skychorus.common.protocol;
 
+import dev.skychorus.common.Told;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
@@ -19,7 +20,7 @@ final class ChunkSender implements AutoCloseable {
     ChunkSender(SeekableByteChannel in, long from) throws IOException {
         this.in = in;
         size = in.size();
-        if (from < 0 || from > size) throw new IOException("起点不对");
+        if (from < 0 || from > size) throw Told.io("send.start");
         sent = confirmed = from;
         in.position(from);
     }
@@ -30,7 +31,7 @@ final class ChunkSender implements AutoCloseable {
         // 窗口只剩一点零头时先等着，不发碎块。
         if (room <= 0 || room < CHUNK && sent + room < size) return null;
         ByteBuffer data = ByteBuffer.allocate(room);
-        while (data.hasRemaining()) if (in.read(data) < 0) throw new IOException("文件变短了");
+        while (data.hasRemaining()) if (in.read(data) < 0) throw Told.io("send.short");
         var chunk = new Chunk(sent, data.array());
         sent += room;
         return chunk;

@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import dev.skychorus.client.online.OnlineSong.Bar;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.online.OnlineLink;
 import dev.skychorus.common.online.OnlineLink.Site;
 import java.io.IOException;
@@ -37,7 +38,7 @@ final class QqMusic implements OnlineSource {
         body.add("r", call);
         JsonObject reply = web.post(api + "/cgi-bin/musicu.fcg", body, HEADERS);
         long code = Json.number(reply, "r.code", -1);
-        if (code != 0) throw new IOException("QQ 音乐答复 " + code);
+        if (code != 0) throw Told.io("qq.reply", code);
         return Json.at(reply, "r.data") instanceof JsonObject data ? data : new JsonObject();
     }
 
@@ -60,7 +61,7 @@ final class QqMusic implements OnlineSource {
         if (link.id().length() == 14) param.addProperty("song_mid", link.id());
         else param.addProperty("song_id", Long.parseLong(link.id()));
         if (!(Json.at(ask("music.pf_song_detail_svr", "get_song_detail_yqq", param), "track_info") instanceof JsonObject s) || Json.text(s, "mid").isEmpty()) {
-            throw new IOException("QQ 音乐没有这首歌");
+            throw Told.io("qq.none");
         }
         return Page.of(song(s));
     }

@@ -1,6 +1,7 @@
 package dev.skychorus.server.library;
 
 import dev.skychorus.SkyChorus;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.library.Catalog;
 import dev.skychorus.common.library.Catalog.Entry;
 import dev.skychorus.common.library.Catalog.Paper;
@@ -425,7 +426,7 @@ public final class LibraryServer {
             say.accept(note(outcome.kind() == Library.Kind.NEW ? "published.new" : outcome.kind() == Library.Kind.WORDS ? "published.words" : "published.same",
                     outcome.track().title(), outcome.track().id()));
             refresh();
-        }, reason -> say.accept(failed(file + "：" + reason)));
+        }, reason -> say.accept(failed(Told.tr("store.file", file, reason))));
     }
 
     /** 重新看一遍 server/inbox。 */
@@ -527,7 +528,7 @@ public final class LibraryServer {
     // ---- 线程
 
     /** 在曲库线程上做一件事，结果回到主线程。 */
-    private <T> void archive(Callable<T> work, Consumer<T> done, Consumer<String> failed) {
+    private <T> void archive(Callable<T> work, Consumer<T> done, Consumer<Component> failed) {
         if (archive.isShutdown()) return;
         archive.execute(() -> {
             try {
@@ -535,7 +536,7 @@ public final class LibraryServer {
                 server.execute(() -> done.accept(result));
             } catch (Exception e) {
                 if (!(e instanceof IOException)) SkyChorus.LOG.error("[SkyChorus] 曲库出错", e);
-                String reason = e.getMessage() == null ? e.toString() : e.getMessage();
+                Component reason = Told.why(e);
                 server.execute(() -> failed.accept(reason));
             }
         });
@@ -545,9 +546,9 @@ public final class LibraryServer {
 
     /** 审核结果写进聊天栏，退回的原因以后还能翻到。 */
     private void result(ServerPlayer player, Paper p) {
-        StationNet.send(player, new Payloads.Note(p.stage() == Stage.APPROVED ? note("approved", p.song().title()) : note("rejected", p.song().title(), p.reason()), true));
+        StationNet.send(player, new Payloads.Note(p.stage() == Stage.APPROVED ? note("approved", p.song().title()) : note("rejected", p.song().title(), Told.unpack(p.reason())), true));
     }
 
     static Component note(String key, Object... args) { return Component.translatable("skychorus.library." + key, args); }
-    private static Component failed(String reason) { return note("failed", reason); }
+    private static Component failed(Component reason) { return note("failed", reason); }
 }

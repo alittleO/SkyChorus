@@ -1,5 +1,6 @@
 package dev.skychorus.common.song;
 
+import dev.skychorus.common.Told;
 import dev.skychorus.common.timeline.Lyrics;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -116,7 +117,7 @@ public record Tags(String title, String artist, String album, String lyrics, byt
     }
 
     private static ByteBuffer part(FileChannel in, long at, long size) throws IOException {
-        if (size < 0 || size > LIMIT) throw new IllegalArgumentException("标签过大");
+        if (size < 0 || size > LIMIT) throw Told.bad("audio.tag.big");
         ByteBuffer b = ByteBuffer.allocate((int)size);
         while (b.hasRemaining()) {
             int n = in.read(b, at + b.position());

@@ -1,6 +1,7 @@
 package dev.skychorus.common.protocol;
 
 import dev.skychorus.SkyChorus;
+import dev.skychorus.common.Told;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -90,7 +91,7 @@ public final class Courier {
         end(peer, f.id());
         Path file = peer.jobs.size() >= MOST ? null : shelf.find(who, f.hash());
         try {
-            if (file == null) throw new IOException("不能提供");
+            if (file == null) throw Told.io("send.none");
             peer.jobs.put(f.id(), new Job(f.hash(), new ChunkSender(Files.newByteChannel(file), f.from())));
             pump();
         } catch (IOException e) {

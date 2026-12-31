@@ -40,8 +40,10 @@ final class OnlineShelf {
     }
 
     void build(int x, int y, int w, int h) {
-        box = screen.input(x, y, w - SITE - FIND - 2 * TIGHT, tr("online.type"), LONGEST, typed, text -> typed = text);
-        screen.button(x + w - FIND - TIGHT - SITE, y, SITE, Component.empty(), () -> site = site == Site.NETEASE ? Site.QQ : Site.NETEASE)
+        // 英文的名字长一些，按钮跟着放宽。
+        int wide = Math.max(SITE, 10 + Math.max(Ui.font().width(tr("online.site.netease")), Ui.font().width(tr("online.site.qq"))));
+        box = screen.input(x, y, w - wide - FIND - 2 * TIGHT, tr("online.type"), LONGEST, typed, text -> typed = text);
+        screen.button(x + w - FIND - TIGHT - wide, y, wide, Component.empty(), () -> site = site == Site.NETEASE ? Site.QQ : Site.NETEASE)
                 .label(() -> tr("online.site." + (site == Site.QQ ? "qq" : "netease")));
         screen.button(x + w - FIND, y, FIND, tr("online.find"), this::find);
         if (list != null) scroll = list.scroll();
@@ -66,7 +68,7 @@ final class OnlineShelf {
             Progress p = studio.online().progress();
             return p == null ? "…" : Math.round(p.part() * 100) + "%";
         }
-        return s.bar() != null ? s.bar().tag : s.durationMs() > 0 ? Ui.time(s.durationMs()) : "";
+        return s.bar() != null ? s.bar().tag() : s.durationMs() > 0 ? Ui.time(s.durationMs()) : "";
     }
 
     /** 正在放的那首在线歌的网址。换歌时才去看一次缓存里的说明。 */

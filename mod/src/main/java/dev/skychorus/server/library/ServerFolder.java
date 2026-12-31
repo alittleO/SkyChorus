@@ -6,6 +6,7 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
+import dev.skychorus.common.Told;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -57,7 +58,7 @@ public record ServerFolder(Path root) {
         try {
             return codec.parse(JsonOps.INSTANCE, JsonParser.parseString(Files.readString(file))).getOrThrow(IOException::new);
         } catch (JsonParseException | IllegalArgumentException e) {
-            throw new IOException(file.getFileName() + " 不是有效的 JSON", e);
+            throw Told.io("store.json", file.getFileName());
         }
     }
 

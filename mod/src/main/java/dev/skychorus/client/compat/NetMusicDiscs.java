@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import dev.skychorus.client.online.OnlineSong;
 import dev.skychorus.client.online.OnlineSong.Bar;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.online.OnlineLink;
 import dev.skychorus.common.online.OnlineLink.Kind;
 import dev.skychorus.common.online.OnlineLink.Site;
@@ -78,18 +79,18 @@ public final class NetMusicDiscs {
 
     static List<Disc> list(Path file) throws IOException {
         if (!Files.isRegularFile(file)) return List.of();
-        if (Files.size(file) > MOST_LIST) throw new IOException("NetMusic 的歌单太大了");
+        if (Files.size(file) > MOST_LIST) throw Told.io("disc.big");
         List<Disc> out = new ArrayList<>();
         try {
             JsonElement root = JsonParser.parseString(Files.readString(file));
             if (root.isJsonNull()) return out;
-            if (!root.isJsonArray()) throw new IOException("NetMusic 的歌单读不懂");
+            if (!root.isJsonArray()) throw Told.io("disc.unread");
             for (JsonElement e : root.getAsJsonArray()) {
                 Disc disc = out.size() < MOST ? read(e, true) : null;
                 if (disc != null) out.add(disc);
             }
         } catch (JsonParseException e) {
-            throw new IOException("NetMusic 的歌单读不懂");
+            throw Told.io("disc.unread");
         }
         return out;
     }
@@ -105,11 +106,11 @@ public final class NetMusicDiscs {
             return null;
         }
         if (w == null || w.url == null || w.url.isBlank() || w.name == null) return null;
-        String name = w.name.isBlank() ? "没有名字的唱片" : w.name.strip(), artist = w.artists == null ? "" : String.join("、", w.artists.stream().filter(a -> a != null && !a.isBlank()).toList());
+        String name = w.name.isBlank() ? Told.say("disc.unnamed") : w.name.strip(), artist = w.artists == null ? "" : String.join(Told.say("comma"), w.artists.stream().filter(a -> a != null && !a.isBlank()).toList());
         long ms = w.time_second == null || w.time_second < 0 ? 0 : w.time_second * 1000L;
         String url = w.url.strip(), host = Sources.host(url);
         if (host == null) {
-            return new Disc(new OnlineSong(Site.DIRECT, "", name, artist, "", ms, "", url, null), null, "《" + name + "》这张唱片指向刻录者自己电脑里的文件，别处取不到", listed);
+            return new Disc(new OnlineSong(Site.DIRECT, "", name, artist, "", ms, "", url, null), null, Told.say("disc.local", name), listed);
         }
         try {
             OnlineLink link = OnlineLink.of(url);

@@ -1,5 +1,6 @@
 package dev.skychorus.common.online;
 
+import dev.skychorus.common.Told;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -7,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.minecraft.network.chat.Component;
 
 /**
  * 玩家粘贴的一段文字指向哪里：哪个平台的哪一首、哪份歌单，或者一个直接指向音频的网址。只看文字，不联网。
@@ -18,15 +20,16 @@ import java.util.regex.Pattern;
 public record OnlineLink(Site site, Kind kind, String id, int page, String link) {
     /** 从哪里来。 */
     public enum Site {
-        NETEASE("网易云音乐"), QQ("QQ 音乐"), BILIBILI("B 站"), DIRECT("网址");
-        public final String title;
-        Site(String title) { this.title = title; }
+        NETEASE, QQ, BILIBILI, DIRECT;
+
+        /** 给玩家看的名字。 */
+        public Component title() { return Told.tr("site." + name().toLowerCase(Locale.ROOT)); }
     }
 
     /** 单曲、歌单、专辑，以及要先问一次才知道去哪里的短链接。 */
     public enum Kind { SONG, LIST, ALBUM, SHORT }
 
-    public static final String KNOWN = "支持网易云音乐、QQ 音乐、B 站的链接，和直接指向 mp3、flac、ogg、opus、m4a、wav 文件的网址";
+    public static Component known() { return Told.tr("link.known"); }
     private static final List<String> AUDIO = List.of(".mp3", ".flac", ".ogg", ".opus", ".m4a", ".aac", ".wav");
     private static final Pattern URL = Pattern.compile("https?://[\\x21-\\x7E&&[^\"'<>]]+", Pattern.CASE_INSENSITIVE);
     private static final Pattern VIDEO = Pattern.compile("(?<![0-9A-Za-z])(BV[0-9A-Za-z]{10}|[Aa][Vv][0-9]{1,16})(?![0-9A-Za-z])");
@@ -39,7 +42,7 @@ public record OnlineLink(Site site, Kind kind, String id, int page, String link)
      */
     public static OnlineLink of(String typed) {
         String text = typed.strip();
-        if (text.length() > LONGEST) throw new IllegalArgumentException("这段文字太长了");
+        if (text.length() > LONGEST) throw Told.bad("link.long");
         // 网易云的歌曲号。太短的数字多半是歌名，例如 1989。
         if (text.matches("[0-9]{5,12}")) return song(Site.NETEASE, text);
         Matcher video = VIDEO.matcher(text);
@@ -58,7 +61,7 @@ public record OnlineLink(Site site, Kind kind, String id, int page, String link)
 
     private static OnlineLink read(String url) {
         String host = Sources.host(url);
-        if (host == null) throw new IllegalArgumentException("这个网址不完整");
+        if (host == null) throw Told.bad("link.partial");
         if (under(host, "163cn.tv") || under(host, "b23.tv")) {
             Matcher m = VIDEO.matcher(url);
             return m.find() ? video(m.group(1), number(url, "p")) : new OnlineLink(under(host, "b23.tv") ? Site.BILIBILI : Site.NETEASE, Kind.SHORT, "", 0, url);
@@ -68,10 +71,10 @@ public record OnlineLink(Site site, Kind kind, String id, int page, String link)
         if (under(host, "bilibili.com")) {
             Matcher m = VIDEO.matcher(url);
             if (m.find()) return video(m.group(1), number(url, "p"));
-            throw new IllegalArgumentException("B 站只认视频链接，也就是带 BV 号或 av 号的");
+            throw Told.bad("link.bilibili");
         }
         String path = url.replaceFirst("[?#].*$", "").toLowerCase(Locale.ROOT);
-        if (AUDIO.stream().noneMatch(path::endsWith)) throw new IllegalArgumentException("看不出这个网址里有歌。" + KNOWN);
+        if (AUDIO.stream().noneMatch(path::endsWith)) throw Told.bad("link.unknown", known());
         return new OnlineLink(Site.DIRECT, Kind.SONG, "", 0, tidy(url));
     }
 
@@ -83,12 +86,12 @@ public record OnlineLink(Site site, Kind kind, String id, int page, String link)
         if (id == null && m.find()) id = m.group(1);
         // 外链播放器的地址写成 id=123.mp3。
         id = id == null ? "" : id.replaceFirst("\\.mp3$", "");
-        if (path.contains("program") || path.contains("/dj")) throw new IllegalArgumentException("网易云的电台节目还放不了，换成单曲试试");
-        if (path.contains("/mv") || path.contains("/video")) throw new IllegalArgumentException("网易云的 MV 和视频还放不了，换成单曲试试");
-        if (!id.matches("[0-9]{1,12}")) throw new IllegalArgumentException("这个网易云链接里没有歌曲或歌单的编号");
+        if (path.contains("program") || path.contains("/dj")) throw Told.bad("link.netease.radio");
+        if (path.contains("/mv") || path.contains("/video")) throw Told.bad("link.netease.video");
+        if (!id.matches("[0-9]{1,12}")) throw Told.bad("link.netease.number");
         if (path.contains("playlist") || path.contains("toplist")) return new OnlineLink(Site.NETEASE, Kind.LIST, id, 0, "https://music.163.com/playlist?id=" + id);
         if (path.contains("album")) return new OnlineLink(Site.NETEASE, Kind.ALBUM, id, 0, "https://music.163.com/album?id=" + id);
-        if (!path.contains("song")) throw new IllegalArgumentException("这个网易云链接不是单曲、专辑或歌单");
+        if (!path.contains("song")) throw Told.bad("link.netease.kind");
         return song(Site.NETEASE, id);
     }
 
@@ -98,8 +101,8 @@ public record OnlineLink(Site site, Kind kind, String id, int page, String link)
         String number = query(url, "songid");
         if (number != null && number.matches("[0-9]{1,12}")) return song(Site.QQ, number);
         if (url.contains("fcgi-bin/u?")) return new OnlineLink(Site.QQ, Kind.SHORT, "", 0, url);
-        throw new IllegalArgumentException(url.contains("playlist") || url.contains("taoge") ? "QQ 音乐的歌单还读不了，贴单曲的链接，或者直接搜歌名"
-                : "这个 QQ 音乐链接不是单曲");
+        throw url.contains("playlist") || url.contains("taoge") ? Told.bad("link.qq.list")
+                : Told.bad("link.qq.kind");
     }
 
     private static OnlineLink video(String id, int page) {
@@ -113,7 +116,7 @@ public record OnlineLink(Site site, Kind kind, String id, int page, String link)
             case NETEASE -> "https://music.163.com/song?id=" + id;
             case QQ -> id.matches("[0-9]{1,12}") ? "https://i.y.qq.com/v8/playsong.html?songid=" + id : "https://y.qq.com/n/ryqq/songDetail/" + id;
             case BILIBILI -> "https://www.bilibili.com/video/" + id;
-            case DIRECT -> throw new IllegalArgumentException("网址没有编号");
+            case DIRECT -> throw Told.bad("link.direct");
         });
     }
 
@@ -152,7 +155,7 @@ public record OnlineLink(Site site, Kind kind, String id, int page, String link)
         try {
             return URI.create(out.toString()).toString();
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("这个网址不完整");
+            throw Told.bad("link.partial");
         }
     }
 }

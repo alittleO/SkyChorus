@@ -28,7 +28,7 @@ public record Track(String id, String title, String artist, String album, long d
             Codec.LONG.fieldOf("duration").forGetter(Track::durationMs), Part.CODEC.fieldOf("audio").forGetter(Track::audio),
             Edition.CODEC.listOf(1, 10_000).fieldOf("editions").forGetter(Track::editions), Codec.BOOL.optionalFieldOf("retired", false).forGetter(Track::retired),
             Codec.STRING.optionalFieldOf("from", "").forGetter(Track::from), Codec.STRING.optionalFieldOf("at", "").forGetter(Track::at)).apply(i, Track::new))
-            .validate(t -> t.ref().sane() ? com.mojang.serialization.DataResult.success(t) : com.mojang.serialization.DataResult.error(() -> "曲目信息不完整"));
+            .validate(t -> t.ref().sane() ? com.mojang.serialization.DataResult.success(t) : com.mojang.serialization.DataResult.error(() -> "incomplete track"));
 
     public Edition current() { return editions.getLast(); }
 
@@ -55,6 +55,6 @@ public record Track(String id, String title, String artist, String album, long d
     /** 歌名里不能用在文件名里的字换成空格。 */
     private static String clean(String title) {
         String name = title.replaceAll("[/\\\\:\\p{Cntrl}]", " ").strip();
-        return name.isEmpty() ? "歌" : name.length() > 200 ? name.substring(0, 200) : name;
+        return name.isEmpty() ? "song" : name.length() > 200 ? name.substring(0, 200) : name;
     }
 }

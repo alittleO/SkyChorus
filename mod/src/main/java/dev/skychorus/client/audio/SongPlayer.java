@@ -1,6 +1,7 @@
 package dev.skychorus.client.audio;
 
 import dev.skychorus.client.config.Config;
+import dev.skychorus.common.Told;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -122,23 +123,19 @@ public final class SongPlayer implements Playing {
     public List<String> describe() {
         List<String> out = new ArrayList<>();
         if (track == null) {
-            out.add("音频 没有在放歌，音量 " + config.volume.get());
+            out.add(Told.say("status.silent", config.volume.get()));
             return out;
         }
-        out.add("音频 %s，%s，%s / %s%s，音量 %d".formatted(track.name(), track.format(), time(positionMs()),
-                time(track.durationMs()), paused ? "，已暂停" : gamePaused ? "，随游戏暂停" : "", config.volume.get()));
+        out.add(Told.say("status.audio", track.name(), track.format(), time(positionMs()), time(track.durationMs()), paused ? Told.say("status.paused") : gamePaused ? Told.say("status.game") : "", config.volume.get()));
         Playback.Status s = playback.status();
         if (s == null) {
-            out.add("声源 正在打开设备");
+            out.add(Told.say("status.opening"));
             return out;
         }
-        out.add(String.format(Locale.ROOT, "声源 %s，硬件位置 %.1f ms，画面时钟 %.1f ms，AL_SAMPLE_OFFSET %d，已提交到第 %d 帧",
-                s.state(), s.measuredMs(), positionMs(), s.sampleOffset(), s.framesOut()));
-        out.add(String.format(Locale.ROOT, "缓冲 %.0f ms，设备延迟 %.1f ms，断流 %d 次，增益 %.2f，%s",
-                s.queuedMs(), s.latencyMs(), s.underruns(), s.gain(), s.device()));
-        out.add(String.format(Locale.ROOT, "输出 %s，%s，响度均衡 %+.2f dB", s.format(), mix.direct() ? "原声直通" : "经过声场", 20 * Math.log10(loudness())));
-        out.add("歌词 %s，%d 句%s%s，蓝牙补偿 %d ms".formatted(track.origin(), track.lyrics().lines().size(),
-                track.lyrics().worded() ? "，逐字" : "", track.lyrics().translated() ? "，有译文" : "", config.bluetooth.get()));
+        out.add(Told.say("status.source", s.state(), "%.1f".formatted(s.measuredMs()), "%.1f".formatted(positionMs()), s.sampleOffset(), s.framesOut()));
+        out.add(Told.say("status.buffer", "%.0f".formatted(s.queuedMs()), "%.1f".formatted(s.latencyMs()), s.underruns(), "%.2f".formatted(s.gain()), s.device()));
+        out.add(Told.say("status.output", s.format(), mix.direct() ? Told.say("status.direct") : Told.say("status.field"), "%+.2f".formatted(20 * Math.log10(loudness()))));
+        out.add(Told.say("status.lyrics", track.origin(), track.lyrics().lines().size(), track.lyrics().worded() ? Told.say("words.worded") : "", track.lyrics().translated() ? Told.say("words.translated") : "", config.bluetooth.get()));
         return out;
     }
 

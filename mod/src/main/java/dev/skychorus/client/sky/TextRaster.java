@@ -2,6 +2,7 @@ package dev.skychorus.client.sky;
 
 import dev.skychorus.SkyChorus;
 import dev.skychorus.client.config.Config;
+import dev.skychorus.common.Told;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontFormatException;
@@ -36,7 +37,7 @@ import java.util.concurrent.Executors;
 
 /**
  * 用 Java2D 排版和栅格化歌词。较慢，只在后台线程调用。
- * 自带十二套中文和四款西文 OFL 字体，都按原本的字重和笔锋画，不描边也不加粗。它们没有的字先由相近的自带字体补，再找系统字体。
+ * 自带四套中文和四款西文 OFL 字体，都按原本的字重和笔锋画，不描边也不加粗。它们没有的字先由相近的自带字体补，再找系统字体。
  */
 final class TextRaster {
     private static final float SMALLEST = 0.4f;
@@ -54,6 +55,10 @@ final class TextRaster {
         "Noto Serif CJK SC", "Noto Serif SC", "Songti SC", "STZhongsong", "SimSun", "LXGW WenKai", "FangSong", "KaiTi",
         "Yu Mincho", "Batang"
     };
+    /** 各种系统自带的楷体，越靠前越常见。 */
+    private static final String[] KAI = {"KaiTi", "STKaiti", "Kaiti SC", "Kaiti TC", "BiauKai", "BiauKaiTC", "DFKai-SB", "KaiTi_GB2312", "AR PL UKai CN"};
+    /** 各种系统自带的宋体。 */
+    private static final String[] SONGTI = {"SimSun", "Songti SC", "STSong", "STZhongsong", "Songti TC", "PMingLiU"};
     /** 系统里的思源宋体常是可变字体，Java 只拿得到最细的一档，在天空里几乎看不见。竖笔不到字高的这个比例就换下一款。 */
     private static final float THINNEST = 0.04f;
 
@@ -68,21 +73,13 @@ final class TextRaster {
         Face(String han, String spare) { this(null, han, spare); }
     }
 
-    private static final String FANGSONG = "zhuque_fangsong/ZhuqueFangsong-CJKCommon.ttf", SONG = "noto_serif_sc/NotoSerifSC-Medium-CJKCommon.ttf";
+    private static final String FANGSONG = "zhuque_fangsong/ZhuqueFangsong-Regular.ttf";
 
     private static final Map<Config.Font, Face> FACES = Map.ofEntries(
             Map.entry(Config.Font.ZHUQUE, new Face(Config.Latin.INSTRUMENT, FANGSONG, null)),
-            Map.entry(Config.Font.CINEMA, new Face(Config.Latin.INSTRUMENT, SONG, null)),
-            Map.entry(Config.Font.WENKAI, new Face(Config.Latin.CORMORANT, "lxgw_wenkai/LXGWWenKai-Regular.ttf", null)),
-            Map.entry(Config.Font.YOZAI, new Face("yozai/Yozai-Regular.ttf", FANGSONG)),
-            Map.entry(Config.Font.SMILEY, new Face("smiley_sans/SmileySans-Oblique.ttf", null)),
-            Map.entry(Config.Font.QIUHONG, new Face(Config.Latin.INSTRUMENT, "slidefont/Slideqiuhong-Regular.ttf", FANGSONG)),
             Map.entry(Config.Font.CHUNFENG, new Face(Config.Latin.CORMORANT, "slidefont/Slidechunfeng-Regular.ttf", FANGSONG)),
-            Map.entry(Config.Font.FOXI, new Face(Config.Latin.INSTRUMENT, "slidefont/Slidefu-Regular.ttf", FANGSONG)),
             Map.entry(Config.Font.LONGCANG, new Face("long_cang/LongCang-Regular.ttf", FANGSONG)),
-            Map.entry(Config.Font.ZHIMANG, new Face("zhi_mang_xing/ZhiMangXing-Regular.ttf", FANGSONG)),
-            Map.entry(Config.Font.MASHAN, new Face("ma_shan_zheng/MaShanZheng-Regular.ttf", SONG)),
-            Map.entry(Config.Font.LIUJIAN, new Face("liu_jian_mao_cao/LiuJianMaoCao-Regular.ttf", FANGSONG)));
+            Map.entry(Config.Font.YOZAI, new Face("yozai/Yozai-Regular.ttf", FANGSONG)));
 
     /** 字母取自哪个文件。几款中文字体里的字母也能单独拿来用。 */
     private static final Map<Config.Latin, String> LATIN = Map.ofEntries(
@@ -90,13 +87,8 @@ final class TextRaster {
             Map.entry(Config.Latin.CORMORANT, "cormorant_garamond/CormorantGaramond-Medium.ttf"),
             Map.entry(Config.Latin.BODONI, "bodoni_moda/BodoniModa-Regular.ttf"),
             Map.entry(Config.Latin.DMSERIF, "dm_serif_display/DMSerifDisplay-Regular.ttf"),
-            Map.entry(Config.Latin.WENKAI, FACES.get(Config.Font.WENKAI).han),
             Map.entry(Config.Latin.YOZAI, FACES.get(Config.Font.YOZAI).han),
-            Map.entry(Config.Latin.SMILEY, FACES.get(Config.Font.SMILEY).han),
-            Map.entry(Config.Latin.LONGCANG, FACES.get(Config.Font.LONGCANG).han),
-            Map.entry(Config.Latin.ZHIMANG, FACES.get(Config.Font.ZHIMANG).han),
-            Map.entry(Config.Latin.MASHAN, FACES.get(Config.Font.MASHAN).han),
-            Map.entry(Config.Latin.LIUJIAN, FACES.get(Config.Font.LIUJIAN).han));
+            Map.entry(Config.Latin.LONGCANG, FACES.get(Config.Font.LONGCANG).han));
     /** 每款西文的字身大小不一。小写 x 和大写 H 的高度加起来调到字号的这么多，才和汉字相称，最多缩小或放大到这个范围。 */
     private static final float STATURE = 1.3f, LEAST = 0.85f, GREATEST = 1.35f;
 
@@ -108,7 +100,7 @@ final class TextRaster {
         return READ.computeIfAbsent(name, n -> {
             String path = "/assets/skychorus/fonts/" + n;
             try (InputStream in = TextRaster.class.getResourceAsStream(path)) {
-                if (in == null) throw new IOException("安装包里没有 " + path);
+                if (in == null) throw Told.io("font.absent", path);
                 return Font.createFont(Font.TRUETYPE_FONT, in).deriveFont((float)TextBlock.FONT);
             } catch (IOException | FontFormatException | RuntimeException e) {
                 SkyChorus.LOG.warn("[SkyChorus] 自带字体读不了，改用系统字体", e);
@@ -164,9 +156,10 @@ final class TextRaster {
         // 另选的西文排在最前。打不开时退回原本的搭配。
         west(style, installed);
         if (style.font == Config.Font.CUSTOM) custom(style.custom, "font.custom", installed);
+        if (style.font == Config.Font.KAI) kai(installed);
         boolean chosen = !fonts.isEmpty();
-        // 自选字体没有的汉字、打不开的自选字体，都用默认的一套补上。
-        Face face = style.font == Config.Font.CUSTOM ? FACES.get(Config.Font.ZHUQUE) : FACES.get(style.font);
+        // 自选字体和系统楷体没有的汉字，以及打不开、找不到的，都用默认的一套补上。
+        Face face = style.font == Config.Font.CUSTOM || style.font == Config.Font.KAI ? FACES.get(Config.Font.ZHUQUE) : FACES.get(style.font);
         if (face != null) {
             if (!chosen && face.latin != null) lead(face.latin);
             Font han = bundled(face.han), spare = face.spare == null ? null : bundled(face.spare);
@@ -175,12 +168,12 @@ final class TextRaster {
             // 字母由手写体自己画，不再另找西文。
             chosen |= face.latin == null && han != null;
         }
-        // 得意黑是黑体，缺的字也用黑体补。
-        if (style.font != Config.Font.SANS && style.font != Config.Font.SMILEY) {
+        if (style.font != Config.Font.SANS) {
             if (!chosen && latin == 0) {
                 addSturdy(LATIN_SERIF, installed);
                 latin = fonts.size();
             }
+            if (style.font == Config.Font.SYSTEM) addAll(SONGTI, installed);
             addSturdy(SERIF, installed);
         }
         addAll(SANS, installed);
@@ -197,6 +190,17 @@ final class TextRaster {
 
     private void addAll(String[] families, Set<String> installed) {
         for (String family : families) if (installed.contains(family)) fonts.add(new Font(family, Font.PLAIN, TextBlock.FONT));
+    }
+
+    /** 系统里的楷体，字母配 Cormorant Garamond。没有装的说明原因，由默认的那套顶上。 */
+    private void kai(Set<String> installed) {
+        String name = Arrays.stream(KAI).filter(installed::contains).findFirst().orElse(null);
+        if (name == null) {
+            missing = Told.say("font.nokai");
+            return;
+        }
+        if (fonts.isEmpty()) lead(Config.Latin.CORMORANT);
+        fonts.add(new Font(name, Font.PLAIN, TextBlock.FONT));
     }
 
     /** 只要笔画够粗的。 */
@@ -251,12 +255,12 @@ final class TextRaster {
             try {
                 fonts.add(Font.createFont(Font.TRUETYPE_FONT, new File(name)).deriveFont((float)TextBlock.FONT));
             } catch (IOException | FontFormatException | RuntimeException e) {
-                missing = "字体文件打不开，" + name;
+                missing = Told.say("font.unread", name);
             }
         } else if (installed.contains(name)) {
             fonts.add(new Font(name, Font.PLAIN, TextBlock.FONT));
         } else {
-            missing = name.isEmpty() ? "还没有用 " + key + " 指定字体" : "系统里没有字体“" + name + "”";
+            missing = name.isEmpty() ? Told.say("font.unset", key) : Told.say("font.system", name);
         }
     }
 
@@ -286,7 +290,7 @@ final class TextRaster {
 
     /** @param widest 一行最多排多少个字宽，放得下就只排一行 */
     TextBlock render(String text, int widest) {
-        if (text.length() > MAX_LENGTH) throw new IllegalArgumentException("一句超过 " + MAX_LENGTH + " 个字符");
+        if (text.length() > MAX_LENGTH) throw Told.bad("font.long", MAX_LENGTH);
         var context = new FontRenderContext(null, true, true);
         float size = TextBlock.FONT, room = widest * size;
         float[] x = carets(new TextLayout(styled(text, size).getIterator(), context), text.length());

@@ -23,6 +23,8 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 public class LibraryTest {
+    static { Fixtures.speak("zh_cn"); }
+
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
     private ServerFolder folder;
     private Library library;

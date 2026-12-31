@@ -1,7 +1,10 @@
 package dev.skychorus.client.online;
 
+import dev.skychorus.common.Told;
 import dev.skychorus.common.online.OnlineLink;
 import dev.skychorus.common.online.OnlineLink.Site;
+import java.io.IOException;
+import java.util.Locale;
 
 /**
  * 在线找到的一首歌，还没有取。
@@ -14,25 +17,19 @@ import dev.skychorus.common.online.OnlineLink.Site;
 public record OnlineSong(Site site, String id, String title, String artist, String album, long durationMs, String cover, String link, Bar bar) {
     /** 拿不到公开音频的几种原因。遇到时只说明，不想办法绕过去。 */
     public enum Bar {
-        VIP("会员", "是%s的会员歌曲，没有公开音频"),
-        PAID("付费", "要在%s单独购买，没有公开音频"),
-        GONE("无版权", "在%s已经下架，或者没有版权");
-        public final String tag;
-        private final String why;
+        VIP, PAID, GONE;
 
-        Bar(String tag, String why) {
-            this.tag = tag;
-            this.why = why;
-        }
+        private String key() { return "bar." + name().toLowerCase(Locale.ROOT); }
+
+        /** 名单里歌名旁边的小字。 */
+        public String tag() { return Told.say(key()); }
     }
 
     /** 显示和存进收件箱时的名字，写成“歌名 - 歌手”。 */
     public String name() { return artist.isEmpty() ? title : title + " - " + artist; }
 
     /** 向玩家说明为什么放不了，以及还能怎么办。 */
-    String refusal(Bar why) {
-        return "《" + title + "》" + why.why.formatted(site.title) + "。可以在电脑上放，再打开“跟随电脑播放器”";
-    }
+    IOException refusal(Bar why) { return Told.io(why.key() + ".why", title, site.title()); }
 
     OnlineSong barred(Bar next) { return new OnlineSong(site, id, title, artist, album, durationMs, cover, link, next); }
 

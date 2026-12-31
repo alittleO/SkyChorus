@@ -5,6 +5,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import dev.skychorus.Fixtures;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -13,6 +14,8 @@ import org.junit.Test;
 
 /** 用一个很小的编码器拼出各种子帧，核对解码、定位和坏数据的处理。 */
 public class FlacSourceTest {
+    static { Fixtures.speak("zh_cn"); }
+
     private static final int BLOCK = 1024;
     private int released;
 

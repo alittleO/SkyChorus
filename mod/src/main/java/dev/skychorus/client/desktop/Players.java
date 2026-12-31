@@ -1,5 +1,6 @@
 package dev.skychorus.client.desktop;
 
+import dev.skychorus.common.Told;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -7,59 +8,67 @@ import java.util.Map;
 
 /** 电脑播放器：系统里的名字对应哪个软件，几个同时在时跟哪一个。 */
 final class Players {
-    /** 名字里含有左边的就是右边的软件。 */
+    /** 名字里含有左边的就是右边的软件。player. 开头的是语言文件里的键。 */
     private static final Map<String, String> KNOWN = new LinkedHashMap<>();
     private static final Map<String, String> BROWSERS = new LinkedHashMap<>();
 
     static {
-        KNOWN.put("cloudmusic", "网易云音乐");
-        KNOWN.put("qqmusic", "QQ 音乐");
-        KNOWN.put("sodamusic", "汽水音乐");
-        KNOWN.put("soda_music", "汽水音乐");
-        KNOWN.put("汽水音乐", "汽水音乐");
+        KNOWN.put("cloudmusic", "player.netease");
+        KNOWN.put("qqmusic", "player.qq");
+        KNOWN.put("sodamusic", "player.soda");
+        KNOWN.put("soda_music", "player.soda");
+        KNOWN.put("汽水音乐", "player.soda");
         KNOWN.put("spotify", "Spotify");
         KNOWN.put("applemusic", "Apple Music");
         KNOWN.put("itunes", "iTunes");
-        KNOWN.put("kugou", "酷狗音乐");
-        KNOWN.put("kwmusic", "酷我音乐");
-        KNOWN.put("lx-music", "洛雪音乐");
-        KNOWN.put("lxmusic", "洛雪音乐");
+        KNOWN.put("kugou", "player.kugou");
+        KNOWN.put("kwmusic", "player.kuwo");
+        KNOWN.put("lx-music", "player.lx");
+        KNOWN.put("lxmusic", "player.lx");
         KNOWN.put("foobar2000", "foobar2000");
         KNOWN.put("aimp", "AIMP");
         KNOWN.put("musicbee", "MusicBee");
         KNOWN.put("tidal", "TIDAL");
-        KNOWN.put("zunemusic", "媒体播放器");
+        KNOWN.put("zunemusic", "player.windows");
         KNOWN.put("vlc", "VLC");
         KNOWN.put("potplayer", "PotPlayer");
-        BROWSERS.put("msedge", "Edge 浏览器");
-        BROWSERS.put("microsoftedge", "Edge 浏览器");
-        BROWSERS.put("chrome", "Chrome 浏览器");
-        BROWSERS.put("firefox", "Firefox 浏览器");
+        BROWSERS.put("msedge", "Edge");
+        BROWSERS.put("microsoftedge", "Edge");
+        BROWSERS.put("chrome", "Chrome");
+        BROWSERS.put("firefox", "Firefox");
         // 火狐按安装位置算出的编号，默认位置是这一个。
-        BROWSERS.put("308046b0af4a39cb", "Firefox 浏览器");
-        BROWSERS.put("opera", "Opera 浏览器");
-        BROWSERS.put("brave", "Brave 浏览器");
-        BROWSERS.put("360", "360 浏览器");
-        BROWSERS.put("qqbrowser", "QQ 浏览器");
+        BROWSERS.put("308046b0af4a39cb", "Firefox");
+        BROWSERS.put("opera", "Opera");
+        BROWSERS.put("brave", "Brave");
+        BROWSERS.put("360", "360");
+        BROWSERS.put("qqbrowser", "QQ");
     }
 
     private Players() {}
 
     /** 给玩家看的名字。 */
     static String name(String app) {
-        String known = find(KNOWN, app);
-        if (known == null) known = find(BROWSERS, app);
-        if (known != null) return known;
+        String known = find(KNOWN, app), browser = find(BROWSERS, app);
+        if (known != null) return known.startsWith("player.") ? Told.say(known) : known;
+        if (browser != null) return Told.say("player.browser", browser);
         // 商店应用写成“包名_签名!入口”，普通程序就是文件名。
         String s = app.replaceFirst("!.*$", "").replaceFirst("_[0-9a-z]{13}$", "").replaceFirst("(?i)\\.exe$", "");
         s = s.substring(Math.max(s.lastIndexOf('\\'), s.lastIndexOf('/')) + 1);
-        return s.isBlank() ? "播放器" : s;
+        return s.isBlank() ? Told.say("player.other") : s;
     }
 
     private static String find(Map<String, String> names, String app) {
         String s = app.toLowerCase(Locale.ROOT);
         for (var e : names.entrySet()) if (s.contains(e.getKey())) return e.getValue();
         return null;
+    }
+
+    /** Apple Music 把“歌手 — 专辑”一起写进歌手，专辑那一栏空着。拆回两样，显示和找歌词都用得上。 */
+    static MediaState tidy(MediaState s) {
+        int dash = s.artist().indexOf(" — ");
+        if (dash <= 0 || !s.app().toLowerCase(Locale.ROOT).contains("applemusic")) return s;
+        String singer = s.artist().substring(0, dash).strip(), album = s.artist().substring(dash + 3).replaceFirst(" - (Single|EP)$", "").strip();
+        return new MediaState(s.app(), s.current(), s.playing(), s.title(), singer, s.album().isBlank() ? album : s.album(), s.positionMs(), s.durationMs(), s.updatedAt(), s.rate());
     }
 
     static boolean browser(String app) { return find(KNOWN, app) == null && find(BROWSERS, app) != null; }

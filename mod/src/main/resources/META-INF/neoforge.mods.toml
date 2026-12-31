@@ -1,18 +1,31 @@
 modLoader="javafml"
 loaderVersion="[4,)"
-# 随模组带的字体都是 SIL OFL 1.1，许可文件在 assets/skychorus/fonts/ 和 assets/skychorus/font/ 各自的目录里。
-license="All Rights Reserved；内置字体 SIL OFL 1.1"
+# 模组自己的代码是 MIT，全文在 META-INF/LICENSE。随带的字体和解码代码各有许可，见 META-INF/THIRD_PARTY_LICENSES.md。
+license="MIT"
+issueTrackerURL="https://github.com/alittleO/SkyChorus/issues"
 
 [[mods]]
 modId="skychorus"
-version="0.6.0+mc1.21.1"
-displayName="天际回响 · SkyChorus"
-description="把本地歌曲、在线曲目和电脑播放器正在放的歌，连同同步歌词和星光演出一起放进世界的天空。天际随身听自己听，宇宙闪烁仪让全世界一起听，广播喇叭放到哪里响到哪里，智子统管所有音响。"
+version="0.7.0+mc1.21.1"
+displayName="SkyChorus · 天际回响"
+authors="alittleO"
+displayURL="https://github.com/alittleO/SkyChorus"
+logoFile="skychorus.png"
+logoBlur=false
+description='''
+Your music, its synced lyrics and a little starlight, up in the Minecraft sky.
+
+Listen on your own with the Sky Walkman, or let everyone look up at once with the Cosmic Flicker. Place Broadcast Speakers where the sound should come from, and look after all of them with the Sophon. Plays files from your computer and public songs online, or follows the music player already running on your PC.
+
+Made to work with Sodium, Iris shaders and Voxy. No mixins.
+
+把歌曲、同步歌词和一点星光放进世界的天空。天际随身听自己听，宇宙闪烁仪让全世界一起抬头，广播喇叭放到哪里响到哪里，智子统管所有音响。能放本地文件和公开的在线曲目，也能跟随电脑上正在放歌的播放器。
+'''
 
 [[dependencies.skychorus]]
 modId="neoforge"
 type="required"
-versionRange="[21.1.264,21.2)"
+versionRange="[21.1.72,21.2)"
 ordering="NONE"
 side="BOTH"
 

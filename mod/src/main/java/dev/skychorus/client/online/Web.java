@@ -3,6 +3,7 @@ package dev.skychorus.client.online;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.online.Sources;
 import java.io.IOException;
 import java.io.InputStream;
@@ -58,7 +59,7 @@ public final class Web {
         try {
             return JsonParser.parseString(new String(reply, StandardCharsets.UTF_8)).getAsJsonObject();
         } catch (JsonParseException | IllegalStateException e) {
-            throw new IOException("对方的回复读不懂，可能是接口变了");
+            throw Told.io("web.unread");
         }
     }
 
@@ -70,7 +71,7 @@ public final class Web {
 
     private static byte[] limited(InputStream in, int most) throws IOException {
         byte[] out = in.readNBytes(most + 1);
-        if (out.length > most) throw new IOException("对方的回复过大");
+        if (out.length > most) throw Told.io("web.big");
         return out;
     }
 
@@ -86,7 +87,7 @@ public final class Web {
         HttpResponse<InputStream> reply = follow(url, headers);
         try (InputStream in = good(reply); OutputStream out = Files.newOutputStream(file)) {
             long total = reply.headers().firstValueAsLong("Content-Length").orElse(-1), have = 0;
-            if (total > most) throw new IOException("录音超过 " + (most >> 20) + " MiB");
+            if (total > most) throw Told.io("web.long", (most >> 20));
             long[] moved = {System.nanoTime()};
             // 对方不说话时 read 会一直等。由旁边的人把流关掉，它才会醒。
             Thread watch = Thread.ofVirtual().start(() -> watch(in, moved, dropped));
@@ -95,17 +96,17 @@ public final class Web {
                 for (int n; (n = in.read(buffer)) >= 0; ) {
                     moved[0] = System.nanoTime();
                     have += n;
-                    if (have > most) throw new IOException("录音超过 " + (most >> 20) + " MiB");
+                    if (have > most) throw Told.io("web.long", (most >> 20));
                     out.write(buffer, 0, n);
                     progress.at(have, total);
-                    if (dropped.getAsBoolean()) throw new IOException("已经取消");
+                    if (dropped.getAsBoolean()) throw Told.io("web.cancelled");
                 }
             } catch (IOException e) {
-                throw dropped.getAsBoolean() ? new IOException("已经取消") : System.nanoTime() - moved[0] > STALL_NANOS ? new IOException("对方半天没有动静，先不等了") : e;
+                throw dropped.getAsBoolean() ? Told.io("web.cancelled") : System.nanoTime() - moved[0] > STALL_NANOS ? Told.io("web.stalled") : e;
             } finally {
                 watch.interrupt();
             }
-            if (total >= 0 && have != total) throw new IOException("录音没有传完");
+            if (total >= 0 && have != total) throw Told.io("web.cut");
         }
     }
 
@@ -127,7 +128,7 @@ public final class Web {
             reply.body().close();
             at = next;
         }
-        throw new IOException("网址转来转去，没有尽头");
+        throw Told.io("web.loop");
     }
 
     private static String hop(String from, HttpResponse<?> reply) throws IOException {
@@ -137,7 +138,7 @@ public final class Web {
         try {
             return URI.create(from).resolve(to).toString();
         } catch (IllegalArgumentException e) {
-            throw new IOException("网址跳到了不认识的地方");
+            throw Told.io("web.elsewhere");
         }
     }
 
@@ -146,24 +147,24 @@ public final class Web {
         if (code == 200) return reply.body();
         reply.body().close();
         throw new IOException(switch (code) {
-            case 401, 403 -> "对方不让取，答复 " + code;
-            case 404, 410 -> "这个地址已经没有东西了";
-            case 412, 429 -> "对方说请求太频繁，过一会儿再试";
-            default -> "对方答复 " + code;
+            case 401, 403 -> Told.say("web.refused", code);
+            case 404, 410 -> Told.say("web.gone");
+            case 412, 429 -> Told.say("web.busy");
+            default -> Told.say("web.reply", code);
         });
     }
 
     private HttpRequest.Builder request(String url, Map<String, String> headers) throws IOException {
         String host = Sources.host(url);
-        if (host == null) throw new IOException("网址不对");
+        if (host == null) throw Told.io("mirror.bad");
         URI uri;
         try {
             uri = URI.create(url);
-            for (InetAddress a : InetAddress.getAllByName(host)) if (!open.test(a)) throw new IOException("这个网址指向内网，不去取");
+            for (InetAddress a : InetAddress.getAllByName(host)) if (!open.test(a)) throw Told.io("web.inside");
         } catch (IllegalArgumentException e) {
-            throw new IOException("网址不对");
+            throw Told.io("mirror.bad");
         } catch (java.net.UnknownHostException e) {
-            throw new IOException("找不到 " + host + "，看看网络通不通");
+            throw Told.io("web.host", host);
         }
         var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20)).header("User-Agent", AGENT);
         headers.forEach(request::header);

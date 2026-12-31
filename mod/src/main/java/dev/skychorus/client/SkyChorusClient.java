@@ -30,6 +30,7 @@ import dev.skychorus.client.play.Stage;
 import dev.skychorus.client.sky.SkyRenderer;
 import dev.skychorus.client.sky.SubtitleLayer;
 import dev.skychorus.client.station.StationClient;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.content.Devices;
 import dev.skychorus.common.protocol.Clock;
 import dev.skychorus.common.protocol.Line;
@@ -178,7 +179,7 @@ public final class SkyChorusClient {
         if (mc.level != null && ear.isInitialized()) {
             songs.field(speakers.field(mc.level, ear.getPosition(), ear.getYRot(), songs.field().voices()));
         }
-        if (failure != null) mc.gui.getChat().addMessage(Component.literal("[SkyChorus] 播放中断，" + failure));
+        if (failure != null) mc.gui.getChat().addMessage(Component.literal(Told.say("play.broken", failure)));
     }
 
     private void tick() {

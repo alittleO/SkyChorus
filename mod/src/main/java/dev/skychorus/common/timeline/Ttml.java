@@ -1,5 +1,6 @@
 package dev.skychorus.common.timeline;
 
+import dev.skychorus.common.Told;
 import dev.skychorus.common.timeline.Lyrics.Raw;
 import dev.skychorus.common.timeline.Lyrics.Text;
 import dev.skychorus.common.timeline.Lyrics.Word;
@@ -41,7 +42,7 @@ final class Ttml {
             builder.setErrorHandler(new DefaultHandler());
             root = builder.parse(new InputSource(new StringReader(text.stripLeading()))).getDocumentElement();
         } catch (SAXException | IOException | ParserConfigurationException e) {
-            throw new IllegalArgumentException("TTML 读不懂，" + e.getMessage());
+            throw Told.bad("words.ttml", Told.why(e));
         }
         Map<String, String> translations = headTranslations(root);
         List<Raw> raw = new ArrayList<>();

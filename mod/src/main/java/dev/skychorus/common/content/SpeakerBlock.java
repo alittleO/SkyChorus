@@ -2,11 +2,17 @@ package dev.skychorus.common.content;
 
 import com.mojang.serialization.MapCodec;
 import dev.skychorus.server.station.StationServer;
+import java.util.List;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -71,6 +77,12 @@ public final class SpeakerBlock extends HorizontalDirectionalBlock {
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState next, boolean moved) {
         if (level instanceof ServerLevel server && !next.is(this)) StationServer.removed(server, pos);
         super.onRemove(state, level, pos, next, moved);
+    }
+
+    /** 和三件道具一样，名字下面有一行说明。 */
+    @Override
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> lines, TooltipFlag flag) {
+        lines.add(Component.translatable(getDescriptionId() + ".note").withStyle(ChatFormatting.GRAY));
     }
 
     /** 空手点一下，看看它在总表里叫什么、归哪一组。 */

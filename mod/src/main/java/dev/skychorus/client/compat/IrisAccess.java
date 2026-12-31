@@ -1,5 +1,6 @@
 package dev.skychorus.client.compat;
 
+import dev.skychorus.common.Told;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
@@ -54,6 +55,6 @@ final class IrisAccess {
         Object targets = renderTargets.get(current);
         int id = (int)SoftLink.call(textureId, SoftLink.call(noTranslucents, targets));
         return new DepthSource(id, (int)SoftLink.call(width, targets), (int)SoftLink.call(height, targets),
-                1, 1, 1, "Iris depthtex1，不含半透明");
+                1, 1, 1, Told.say("depth.iris"));
     }
 }

@@ -3,6 +3,7 @@ package dev.skychorus.client.lyrics;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.song.Sha256;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -54,7 +55,7 @@ public final class LyricStore {
     public boolean forget(String key) throws IOException { return Files.deleteIfExists(file(key)); }
 
     private Path file(String key) {
-        if (!Sha256.valid(key)) throw new IllegalArgumentException("不是摘要");
+        if (!Sha256.valid(key)) throw Told.bad("store.digest");
         return folder.resolve(key + ".json");
     }
 }

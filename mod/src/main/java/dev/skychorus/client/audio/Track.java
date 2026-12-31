@@ -2,6 +2,7 @@ package dev.skychorus.client.audio;
 
 import dev.skychorus.client.sky.Cover;
 import dev.skychorus.client.sky.Palette;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.song.Sha256;
 import dev.skychorus.common.song.Song;
 import dev.skychorus.common.song.Tags;
@@ -130,7 +131,7 @@ public final class Track {
     public long durationMs() { return durationMs; }
 
     public String format() {
-        return source == null ? "电脑播放器" : "%s，%d Hz，%s".formatted(source.codec(), source.sampleRate(), source.channels() == 1 ? "单声道" : "立体声");
+        return source == null ? Told.say("track.desktop") : Told.say("track.format", source.codec(), source.sampleRate(), source.channels() == 1 ? Told.say("track.mono") : Told.say("track.stereo"));
     }
 
     /** 没有播放就放弃时调用。 */

@@ -8,6 +8,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonParser;
+import dev.skychorus.Fixtures;
 import dev.skychorus.common.timeline.SongTimeline.Below;
 import dev.skychorus.common.timeline.SongTimeline.Spread;
 import java.io.IOException;
@@ -19,6 +20,8 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 public class ConfigTest {
+    static { Fixtures.speak("zh_cn"); }
+
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
     private Path game, file;
 
@@ -133,6 +136,26 @@ public class ConfigTest {
         assertTrue("自己打开的照旧", new Config(game).wingFonts.get());
         c.below.set(Below.TRANSLATION);
         assertFalse("旧的设置不再留着", Files.readString(file).contains("\"translation\":"));
+    }
+
+    /** 0.7.0 拿掉了八款自带字体，旧设置里写着它们时不报错，换回默认的。 */
+    @Test
+    public void retiredFontsQuietlyFallBack() throws IOException {
+        Files.createDirectories(file.getParent());
+        for (String gone : new String[] {"cinema", "wenkai", "smiley", "qiuhong", "foxi", "zhimang", "mashan", "LIUJIAN"}) {
+            Files.writeString(file, "{\"version\": 7, \"font\": \"" + gone + "\", \"font.latin\": \"" + gone + "\", \"volume\": 6}");
+            Config c = new Config(game);
+            assertNull(gone, c.problem());
+            assertEquals(Config.Font.ZHUQUE, c.font.get());
+            assertEquals(Config.Latin.AUTO, c.latin.get());
+            assertEquals("别的照旧", 6, (int)c.volume.get());
+        }
+        for (String kept : new String[] {"chunfeng", "longcang", "yozai", "system", "sans"}) {
+            Files.writeString(file, "{\"version\": 7, \"font\": \"" + kept + "\", \"font.latin\": \"bodoni\"}");
+            Config c = new Config(game);
+            assertEquals(kept, c.font.show());
+            assertEquals(Config.Latin.BODONI, c.latin.get());
+        }
     }
 
     @Test

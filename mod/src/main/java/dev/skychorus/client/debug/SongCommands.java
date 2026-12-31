@@ -13,6 +13,7 @@ import dev.skychorus.client.audio.SongPlayer;
 import dev.skychorus.client.config.Config;
 import dev.skychorus.client.play.Stage;
 import dev.skychorus.client.play.Stage.Listen;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.song.AudioProbe;
 import dev.skychorus.common.song.Song;
 import dev.skychorus.common.timeline.Show.Kind;
@@ -78,16 +79,16 @@ public final class SongCommands {
         try {
             found = stage.inbox().songs();
         } catch (IOException e) {
-            say(context, "收件箱读不了，" + e.getMessage());
+            say(context, Told.say("stage.inbox", e.getMessage()));
             return 0;
         }
         if (found.isEmpty()) {
-            say(context, "收件箱是空的。把录音放进 " + stage.inbox().home() + "，同名的 .ttml、.lrc、.zh.lrc、.jpg 和 .show.json 会自动配对。支持 " + AudioProbe.KNOWN);
+            say(context, Told.say("songs.how", stage.inbox().home(), AudioProbe.known()));
             return 0;
         }
-        say(context, "收件箱里有 " + found.size() + " 首，点一下填入命令");
+        say(context, Told.say("songs.found", found.size()));
         for (Song song : found) {
-            String extras = (song.lyrics() == null ? "" : " 歌词") + (song.translation() == null ? "" : " 译文") + (song.show() == null ? "" : " 演出标记");
+            String extras = (song.lyrics() == null ? "" : Told.say("songs.lyrics")) + (song.translation() == null ? "" : Told.say("songs.translation")) + (song.show() == null ? "" : Told.say("songs.show"));
             context.getSource().sendSuccess(() -> Component.literal("  " + song.file() + extras).withStyle(style ->
                     style.withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/skychorus play " + song.file()))), false);
         }
@@ -107,11 +108,11 @@ public final class SongCommands {
     private int hold(CommandContext<CommandSourceStack> context, boolean pause) {
         if (absent(context)) return 0;
         if (stage.heard() != null) {
-            say(context, "正在听世界广播，它由宇宙闪烁仪或智子控制。想听自己的用 /skychorus listen personal");
+            say(context, Told.say("songs.air"));
             return 0;
         }
         songs.pause(pause);
-        say(context, (pause ? "暂停在 " : "从这里继续 ") + SongPlayer.time(songs.positionMs()));
+        say(context, (pause ? Told.say("songs.paused") : Told.say("songs.resumed")) + SongPlayer.time(songs.positionMs()));
         return 1;
     }
 
@@ -119,30 +120,30 @@ public final class SongCommands {
         if (absent(context) || stage.heard() != null) return 0;
         double ms = Math.min(seconds * 1000, songs.track().durationMs());
         songs.seek(ms);
-        say(context, "跳到 " + SongPlayer.time(ms));
+        say(context, Told.say("songs.jumped", SongPlayer.time(ms)));
         return 1;
     }
 
     private int stop(CommandContext<CommandSourceStack> context) {
         boolean playing = stage.mineTitle() != null;
         stage.stop();
-        say(context, playing ? "已停止" : stage.heard() == null ? "没有在放歌" : "随身听没有在放歌。不想听世界广播可以用 /skychorus listen muted");
+        say(context, playing ? Told.say("songs.stopped") : stage.heard() == null ? Told.say("lyrics.idle") : Told.say("songs.quiet"));
         return 1;
     }
 
     private int listen(CommandContext<CommandSourceStack> context, Listen listen) {
         stage.listen(listen);
         say(context, switch (listen) {
-            case FOLLOW -> "跟随世界广播";
-            case MUTED -> "世界广播在本机静音，别人照常听得到";
-            case PERSONAL -> "不听世界广播，只用随身听";
+            case FOLLOW -> Told.say("listen.follow");
+            case MUTED -> Told.say("listen.muted");
+            case PERSONAL -> Told.say("listen.personal");
         });
         return 1;
     }
 
     private int volume(CommandContext<CommandSourceStack> context, int percent) {
         config.volume.set(percent);
-        say(context, "音量 " + percent + "，与游戏主音量相乘");
+        say(context, Told.say("songs.volume", percent));
         return percent;
     }
 
@@ -150,19 +151,19 @@ public final class SongCommands {
         // 先取位置再做别的，打点时刻才准。
         long ms = Math.round(songs.positionMs());
         if (absent(context)) return 0;
-        String at = "齐亮记在 %s（atMs %d），".formatted(SongPlayer.time(ms), ms);
+        String at = Told.say("songs.mark", SongPlayer.time(ms), ms);
         try {
             var saved = draft.mark(songs.track().song(), Kind.BLOOM, ms);
-            say(context, at + "草案共 " + saved.count() + " 个标记，" + gameDirectory.relativize(saved.file()));
+            say(context, Told.say("songs.draft", at, saved.count(), gameDirectory.relativize(saved.file())));
         } catch (IOException e) {
-            say(context, at + "但没有写进草案，" + e.getMessage());
+            say(context, Told.say("songs.undrafted", at, e.getMessage()));
         }
         return 1;
     }
 
     private boolean absent(CommandContext<CommandSourceStack> context) {
         if (songs.track() != null) return false;
-        say(context, stage.outside() ? "正跟随电脑播放器，暂停和跳转要在那边操作。微调用 /skychorus desktop offset" : "没有在放歌，用 /skychorus play 看看收件箱");
+        say(context, stage.outside() ? Told.say("songs.desktop") : Told.say("songs.idle"));
         return true;
     }
 }

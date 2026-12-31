@@ -9,6 +9,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.library.Catalog.Paper;
 import dev.skychorus.common.library.Catalog.Stage;
 import dev.skychorus.common.online.Sources;
@@ -104,7 +105,7 @@ final class StationCommands {
     /** 允许投稿的在线来源，只有管理员能改。 */
     private static LiteralArgumentBuilder<CommandSourceStack> sources() {
         return Commands.literal("source").requires(StationCommands::owns)
-                .then(run(Commands.literal("list"), (l, c, say) -> say.accept(l.config().sources().isEmpty() ? tr("source.none") : tr("source.list", String.join("、", l.config().sources())))))
+                .then(run(Commands.literal("list"), (l, c, say) -> say.accept(l.config().sources().isEmpty() ? tr("source.none") : tr("source.list", Told.list(l.config().sources())))))
                 .then(Commands.literal("add").then(run(Commands.argument("domain", StringArgumentType.greedyString()), (l, c, say) -> {
                     String domain = Sources.domain(get(c, "domain"));
                     if (domain == null) say.accept(tr("source.bad"));
@@ -124,7 +125,7 @@ final class StationCommands {
     /** 台长和投稿人的名单，只有管理员能改。 */
     private static LiteralArgumentBuilder<CommandSourceStack> names(String key, Function<ServerConfig, java.util.Map<UUID, String>> list, Change change) {
         return Commands.literal(key).requires(StationCommands::owns)
-                .then(run(Commands.literal("list"), (l, c, say) -> say.accept(tr(key + ".list", String.join("、", list.apply(l.config()).values())))))
+                .then(run(Commands.literal("list"), (l, c, say) -> say.accept(tr(key + ".list", Told.list(list.apply(l.config()).values())))))
                 .then(Commands.literal("add").then(run(Commands.argument("player", GameProfileArgument.gameProfile()), (l, c, say) -> {
                     for (GameProfile p : GameProfileArgument.getGameProfiles(c, "player")) {
                         l.configure(s -> change.apply(s, p.getId(), p.getName()), say, tr(key + ".added", p.getName()));

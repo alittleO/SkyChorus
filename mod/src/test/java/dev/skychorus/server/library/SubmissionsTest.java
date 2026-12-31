@@ -8,6 +8,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import dev.skychorus.Fixtures;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.library.Catalog.Stage;
 import dev.skychorus.common.library.LibraryAction.Submit;
 import dev.skychorus.common.station.Part;
@@ -22,6 +23,8 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import net.minecraft.network.chat.Component;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -30,6 +33,8 @@ import org.junit.rules.TemporaryFolder;
 
 /** 投稿从上传到有结果的每一步，以及不该发生的每一种情况。 */
 public class SubmissionsTest {
+    static { Fixtures.speak("zh_cn"); }
+
     private static final Quota QUOTA = new Quota(1, 1, 16, 1, 2, 1);
     private static final UUID ME = UUID.randomUUID(), OTHER = UUID.randomUUID();
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
@@ -182,4 +187,29 @@ public class SubmissionsTest {
         assertEquals("传完的还在等", waiting, again.get(waiting.paper().id()));
         assertEquals(1, again.all().size());
     }
+
+    /** 同一个原因，英文客户端看到英文，中文客户端看到中文。存进文件再读回来也一样。 */
+    @Test
+    public void reasonsFollowTheReadersLanguage() throws IOException {
+        Part a = have("not a song".getBytes(StandardCharsets.UTF_8), "wav");
+        Held held = papers.open(ME, "阿晴", new Submit(new SongRef(a.hash(), "a.wav", "a", 5000, a.size(), "", 0, Sheet.NONE), "", false), QUOTA);
+        String kept = upload(held).paper().reason();
+        try {
+            Component[] all = {Told.unpack(kept), why(() -> papers.approve(held.paper().id())), why(() -> papers.approve("99")), why(() -> ServerConfig.DEFAULT.admit("https://example.org/a.flac")),
+                    why(() -> papers.open(ME, "阿晴", song(61, 1, null), QUOTA))};
+            for (Component reason : all) {
+                Fixtures.speak("en_us");
+                String english = reason.getString();
+                Fixtures.speak("zh_cn");
+                assertFalse(english, HAN.matcher(english).find() || english.contains("skychorus.") || english.contains("%s"));
+                assertTrue(reason.getString(), HAN.matcher(reason.getString()).find());
+            }
+        } finally {
+            Fixtures.speak("zh_cn");
+        }
+    }
+
+    private static final Pattern HAN = Pattern.compile("\\p{IsHan}");
+
+    private static Component why(ThrowingRunnable what) { return Told.why(assertThrows(IOException.class, what)); }
 }

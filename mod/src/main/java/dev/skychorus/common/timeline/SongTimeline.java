@@ -22,7 +22,7 @@ public final class SongTimeline {
     private static final int SLOT_FADE = 220;
     /** 字顶每隔一小段有一处能冒出竖条，一个汉字宽有几处，一个字母宽有几处。强度为 1 时约有一半的地方会冒。 */
     private static final int WIDE_SPOTS = 6, NARROW_SPOTS = 3;
-    private static final float SPARKLE = 0.45f;
+    private static final float SPARKLE = 0.6f;
     /** 唱到之前多少个字就开始冒。长音里前一根熄灭后，隔多少毫秒在原处再冒一根。 */
     private static final float AHEAD = 0.25f, AGAIN = 60;
     /** 每隔这么久看一次要不要升起一粒星尘。强度为 1 时，平时和刚开口的一瞬各有多大可能升起。 */

@@ -1,5 +1,6 @@
 package dev.skychorus.client.audio;
 
+import dev.skychorus.common.Told;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
@@ -44,7 +45,7 @@ final class WavSource implements PcmSource {
                 : format == 1 && (width == 8 || width == 16 || width == 24 || width == 32);
         if (data < 0 || ch < 1 || ch > 8 || rate <= 0 || !known) {
             close();
-            throw new IllegalArgumentException("只支持最多八声道的 PCM WAV");
+            throw Told.bad("audio.wav.channels");
         }
         channels = ch;
         places = mask;
@@ -55,7 +56,7 @@ final class WavSource implements PcmSource {
         frames = length / frameBytes;
     }
 
-    @Override public String codec() { return "WAV " + bits + " 位" + (floating ? "浮点" : ""); }
+    @Override public String codec() { return Told.say("audio.wav", bits, (floating ? Told.say("audio.wav.float") : "")); }
     @Override public int channels() { return channels; }
     /** 扩展格式用一个位图写明有哪些声道，按位从低到高排。 */
     @Override

@@ -1,5 +1,6 @@
 package dev.skychorus.common.timeline;
 
+import dev.skychorus.common.Told;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
@@ -80,7 +81,7 @@ public final class Lyrics {
 
     /** @param offset 约定正数让歌词提前 */
     static Lyrics of(List<Raw> raw, long offset) {
-        if (raw.size() > MAX_LINES) throw new IllegalArgumentException("歌词超过 " + MAX_LINES + " 行");
+        if (raw.size() > MAX_LINES) throw Told.bad("words.long", MAX_LINES);
         return new Lyrics(assemble(raw, -offset), offset);
     }
 

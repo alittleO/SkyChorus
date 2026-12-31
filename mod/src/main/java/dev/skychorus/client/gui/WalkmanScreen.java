@@ -194,6 +194,7 @@ final class WalkmanScreen extends DeviceScreen {
                 out.add(Row.note(this::origin, Ui.SOFT));
                 out.add(rows.of(c.online).hint(tr("walkman.online.hint")));
                 out.add(rows.menu(this, c.words).hint(tr("walkman.words.hint")));
+                out.add(rows.of(c.titleLyric).hint(tr("walkman.title.hint")));
                 out.add(Row.button(() -> tr("walkman.fetch"), () -> studio.words().fetch(say())).when(() -> studio.words().allowed(studio.program().track()) && !studio.words().searching()));
                 out.add(Row.button(() -> tr("walkman.reset"), () -> studio.words().reset(say())).when(() -> studio.program().track() != null));
                 var found = studio.words().candidates();

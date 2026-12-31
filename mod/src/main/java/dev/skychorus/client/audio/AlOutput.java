@@ -3,6 +3,7 @@ package dev.skychorus.client.audio;
 import static org.lwjgl.openal.AL11.*;
 import static org.lwjgl.openal.ALC11.*;
 
+import dev.skychorus.common.Told;
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 import java.util.Arrays;
@@ -55,7 +56,7 @@ final class AlOutput implements AutoCloseable {
     static AlOutput open(String name, int sampleRate) {
         long device = alcOpenDevice(name);
         if (device == 0 && name != null) device = alcOpenDevice((ByteBuffer)null);
-        if (device == 0) throw new IllegalStateException("打不开音频设备");
+        if (device == 0) throw new IllegalStateException(Told.say("device.open"));
         return new AlOutput(device, sampleRate, null);
     }
 
@@ -67,13 +68,13 @@ final class AlOutput implements AutoCloseable {
         deviceCaps = ALC.createCapabilities(device);
         if (!deviceCaps.ALC_EXT_thread_local_context) {
             alcCloseDevice(device);
-            throw new IllegalStateException("音频驱动不支持独立上下文");
+            throw new IllegalStateException(Told.say("device.contexts"));
         }
         attributes = format != null ? format : plain(deviceCaps, sampleRate);
         context = alcCreateContext(device, attributes);
         if (context == 0) {
             alcCloseDevice(device);
-            throw new IllegalStateException("无法创建音频上下文");
+            throw new IllegalStateException(Told.say("device.context"));
         }
         EXTThreadLocalContext.alcSetThreadContext(context);
         ALCapabilities caps = AL.createCapabilities(deviceCaps);
@@ -89,7 +90,7 @@ final class AlOutput implements AutoCloseable {
         int error = alGetError();
         if (error != AL_NO_ERROR) {
             close();
-            throw new IllegalStateException("音频初始化失败 0x" + Integer.toHexString(error));
+            throw new IllegalStateException(Told.say("device.init", Integer.toHexString(error)));
         }
     }
 
@@ -117,8 +118,7 @@ final class AlOutput implements AutoCloseable {
     String describe() {
         boolean hrtf = deviceCaps.ALC_SOFT_HRTF && alcGetInteger(device, SOFTHRTF.ALC_HRTF_SOFT) != ALC_FALSE;
         boolean limiter = deviceCaps.ALC_SOFT_output_limiter && alcGetInteger(device, SOFTOutputLimiter.ALC_OUTPUT_LIMITER_SOFT) != ALC_FALSE;
-        return "%d Hz，%s，耳机虚拟化%s，驱动限幅%s".formatted(alcGetInteger(device, ALC_FREQUENCY), floats ? "32 位浮点" : "16 位",
-                hrtf ? "开" : "关", limiter ? "开" : "关");
+        return Told.say("device.about", alcGetInteger(device, ALC_FREQUENCY), floats ? Told.say("device.float") : Told.say("device.short"), hrtf ? Told.say("switch.on") : Told.say("switch.off"), limiter ? Told.say("switch.on") : Told.say("switch.off"));
     }
 
     /**
@@ -221,7 +221,7 @@ final class AlOutput implements AutoCloseable {
         return !deviceCaps.ALC_EXT_disconnect || alcGetInteger(device, EXTDisconnect.ALC_CONNECTED) != 0;
     }
 
-    String deviceName() { return Objects.requireNonNullElse(alcGetString(device, ALC_ALL_DEVICES_SPECIFIER), "未知设备"); }
+    String deviceName() { return Objects.requireNonNullElse(alcGetString(device, ALC_ALL_DEVICES_SPECIFIER), Told.say("device.unknown")); }
 
     /** 换到另一个设备，声源状态和队列都保留。不支持或失败时返回 false。 */
     boolean move(String name) {

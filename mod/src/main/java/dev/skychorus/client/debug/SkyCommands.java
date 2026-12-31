@@ -12,6 +12,7 @@ import dev.skychorus.client.sky.DemoState;
 import dev.skychorus.client.sky.DemoState.Mode;
 import dev.skychorus.client.sky.SkyLayout;
 import dev.skychorus.client.sky.SkyRenderer;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.timeline.DemoTimeline.Demo;
 import java.util.List;
 import java.util.Locale;
@@ -64,24 +65,24 @@ public final class SkyCommands {
     private int anchor(CommandContext<CommandSourceStack> context, float yaw, float elevation) {
         DemoState state = sky.state;
         stage.anchor(yaw, elevation);
-        say(context, "歌词锁定在方位 %.1f，仰角 %.1f".formatted(state.yaw(), state.elevation()));
+        say(context, Told.say("sky.locked", "%.1f".formatted(state.yaw()), "%.1f".formatted(state.elevation())));
         return 1;
     }
 
     private int demo(CommandContext<CommandSourceStack> context, Demo demo) {
         DemoState state = sky.state;
         if (program.track() != null) {
-            say(context, "正在放歌，先用 /skychorus stop 停下再看演示");
+            say(context, Told.say("demo.busy"));
             return 0;
         }
         sky.retry();
         state.play(demo, Mth.wrapDegrees(Minecraft.getInstance().gameRenderer.getMainCamera().getYRot()));
         say(context, switch (demo) {
-            case OFF -> "演示已关闭";
-            case STATIC -> "静态测试句，方位 %.1f 仰角 %.1f".formatted(state.yaw(), state.elevation());
-            case CYCLE -> "模拟换句，每 4.4 秒一句";
-            case BLOOM -> "重音齐亮一次，约 2 秒";
-            case SONG -> "四句原创短歌，带逐字、译文、星尘和回响词，循环播放，没有声音";
+            case OFF -> Told.say("demo.off");
+            case STATIC -> Told.say("demo.static", "%.1f".formatted(state.yaw()), "%.1f".formatted(state.elevation()));
+            case CYCLE -> Told.say("demo.lines");
+            case BLOOM -> Told.say("demo.stars");
+            case SONG -> Told.say("demo.song");
         });
         return 1;
     }
@@ -90,10 +91,10 @@ public final class SkyCommands {
         sky.retry();
         sky.state.mode = mode;
         say(context, switch (mode) {
-            case AUTO -> "自动选择绘制路径";
-            case AFTER_SKY -> "强制在天空阶段绘制，仅供对照";
-            case POST_DUAL_DEPTH -> "强制在世界画完后按深度合成";
-            case SUBTITLE -> "改用屏幕小字幕，天空层停用";
+            case AUTO -> Told.say("mode.auto");
+            case AFTER_SKY -> Told.say("mode.sky");
+            case POST_DUAL_DEPTH -> Told.say("mode.depth");
+            case SUBTITLE -> Told.say("mode.subtitle");
         });
         return 1;
     }

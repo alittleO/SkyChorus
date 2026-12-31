@@ -3,6 +3,7 @@ package dev.skychorus.server.library;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.skychorus.SkyChorus;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.song.AudioProbe;
 import dev.skychorus.common.song.Sha256;
 import dev.skychorus.common.song.Song;
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.network.chat.Component;
 
 /**
  * 公共曲库。录音、歌词和封面都按内容摘要存放，同样的内容只存一份。曲目用独立编号把它们连起来。
@@ -129,7 +131,7 @@ public final class Library {
             save(changed);
             return new Outcome(changed, Kind.WORDS);
         }
-        if (audio == null) throw new IOException("曲库里没有这份歌词对应的录音");
+        if (audio == null) throw Told.io("store.recording");
         Tags tags = Tags.read(song.audio());
         var track = new Track(newId(), tidy(title, tags.title(), song.stem()), tidy(artist, tags.artist(), ""), tidy("", tags.album(), ""), probe.durationMs(), audio,
                 List.of(new Track.Edition(1, sheet, from, now)), false, from, now);
@@ -156,21 +158,21 @@ public final class Library {
 
     /** 核对并收下歌词、译文、演出标记和封面。有问题时整首都不入库，说清是哪一份。 */
     private Sheet sheet(Song song) throws IOException {
-        return new Sheet(words(song.lyrics(), "歌词"), words(song.translation(), "译文"), show(song.show()), cover(song.cover()));
+        return new Sheet(words(song.lyrics(), Told.tr("word.lyrics")), words(song.translation(), Told.tr("word.translation")), show(song.show()), cover(song.cover()));
     }
 
-    private Part words(Path file, String what) throws IOException {
+    private Part words(Path file, Component what) throws IOException {
         if (file == null) return Part.NONE;
         checkWords(file, what);
         return store(file, Part.type(file.getFileName().toString()), folder.texts(), 4 << 20);
     }
 
     /** 能按歌词读出句子。只当纯文本看。 */
-    static void checkWords(Path file, String what) throws IOException {
+    static void checkWords(Path file, Component what) throws IOException {
         try {
-            if (Lyrics.read(Lyrics.decode(Files.readAllBytes(file))).lines().isEmpty()) throw new IOException(what + "里没有带时间的句子");
+            if (Lyrics.read(Lyrics.decode(Files.readAllBytes(file))).lines().isEmpty()) throw Told.io("store.untimed", what);
         } catch (IllegalArgumentException e) {
-            throw new IOException(what + "读不懂，" + e.getMessage());
+            throw Told.io("store.unread", what, Told.why(e));
         }
     }
 
@@ -184,7 +186,7 @@ public final class Library {
         try {
             Show.parse(Files.readString(file));
         } catch (IllegalArgumentException | java.nio.charset.CharacterCodingException e) {
-            throw new IOException("演出标记读不懂，" + e.getMessage());
+            throw Told.io("store.show", Told.why(e));
         }
     }
 
@@ -198,12 +200,12 @@ public final class Library {
         }
         if ((head[0] & 255) == 0xFF && (head[1] & 255) == 0xD8) return "jpg";
         if ((head[0] & 255) == 0x89 && head[1] == 'P' && head[2] == 'N' && head[3] == 'G') return "png";
-        throw new IOException("封面不是 JPEG 或 PNG");
+        throw Told.io("store.cover");
     }
 
     /** 边复制边算摘要，算的就是存下来的那一份。已经有了就丢掉副本。原文件不动。 */
     private Part store(Path source, String type, Path home, long most) throws IOException {
-        if (Files.size(source) > most) throw new IOException(source.getFileName() + " 太大了");
+        if (Files.size(source) > most) throw Told.io("store.big", source.getFileName());
         Files.createDirectories(home);
         Path copy = Files.createTempFile(home, ".incoming", ".tmp");
         try {
@@ -260,7 +262,7 @@ public final class Library {
      */
     public List<String> retire(String id) throws IOException {
         Track t = track(id);
-        if (t == null) throw new IOException("曲库里没有编号 " + id);
+        if (t == null) throw Told.io("store.number", id);
         save(t.retire());
         return t.parts().stream().map(Part::hash).filter(h -> find(h) == null).distinct().toList();
     }

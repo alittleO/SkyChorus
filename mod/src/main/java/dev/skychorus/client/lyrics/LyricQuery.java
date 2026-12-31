@@ -54,6 +54,15 @@ public record LyricQuery(String title, String artist, String album, double secon
         return out.stream().limit(3).toList();
     }
 
+    /**
+     * 正好一分钟，多半是没有会员时的试听。播放器把它当作整首歌来报，歌词库里却是完整的那首，时长对不上。
+     * 一分钟的试听是从头放起的，完整歌词可以直接用。更短的试听截自副歌，不知道从哪里起，不算在内。
+     */
+    public boolean sampled() { return Math.abs(seconds - 60) <= 1.5; }
+
+    /** 不看时长，只看歌名、歌手和专辑。 */
+    public LyricQuery untimed() { return new LyricQuery(title, artist, album, 0); }
+
     /** 有没有汉字。决定先问哪一家。 */
     public boolean chinese() { return (title + artist).codePoints().anyMatch(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN); }
 
@@ -83,7 +92,9 @@ public record LyricQuery(String title, String artist, String album, double secon
     public double score(LyricMatch m) {
         double name = Math.max(likeness(title, m.title()), likeness(clean(title), clean(m.title())));
         double singer = singers(m.artist()), apart = timed(m) ? Math.abs(m.seconds() - seconds) : 0;
-        return 3 * name + 2 * singer - Math.min(apart, 30) * 0.4 + (m.worded() ? 0.8 : 0) - (m.instrumental() ? 1.5 : 0);
+        // 不能靠时长分辨时，歌名写得一字不差、专辑也相同的更可信。
+        double close = timed(m) ? 0 : 0.5 * likeness(title, m.title()) + 0.5 * likeness(album, m.album());
+        return 3 * name + 2 * singer + close - Math.min(apart, 30) * 0.4 + (m.worded() ? 0.8 : 0) - (m.instrumental() ? 1.5 : 0);
     }
 
     public boolean accepts(LyricMatch m) {

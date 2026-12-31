@@ -3,6 +3,7 @@ package dev.skychorus.client.sky;
 import static org.lwjgl.opengl.GL33C.*;
 
 import dev.skychorus.client.compat.DepthSource;
+import dev.skychorus.common.Told;
 import java.nio.FloatBuffer;
 import org.joml.Matrix4fc;
 import org.lwjgl.BufferUtils;
@@ -64,7 +65,7 @@ final class SkyPainter implements AutoCloseable {
             glBindFragDataLocation(program, 0, "color");
             glLinkProgram(program);
             if (glGetProgrami(program, GL_LINK_STATUS) == GL_FALSE) {
-                throw new IllegalStateException("着色器链接失败\n" + glGetProgramInfoLog(program));
+                throw new IllegalStateException(Told.say("paint.link", glGetProgramInfoLog(program)));
             }
             return program;
         } catch (RuntimeException e) {
@@ -83,7 +84,7 @@ final class SkyPainter implements AutoCloseable {
         if (glGetShaderi(shader, GL_COMPILE_STATUS) == GL_FALSE) {
             String log = glGetShaderInfoLog(shader);
             glDeleteShader(shader);
-            throw new IllegalStateException("着色器编译失败\n" + log);
+            throw new IllegalStateException(Told.say("paint.compile", log));
         }
         return shader;
     }
@@ -115,7 +116,7 @@ final class SkyPainter implements AutoCloseable {
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorTexture, 0);
             int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
             if (status != GL_FRAMEBUFFER_COMPLETE) {
-                throw new IllegalStateException("合成目标不完整 0x" + Integer.toHexString(status));
+                throw new IllegalStateException(Told.say("paint.target", Integer.toHexString(status)));
             }
             glViewport(0, 0, width, height);
             glDisable(GL_DEPTH_TEST);
@@ -169,7 +170,7 @@ final class SkyPainter implements AutoCloseable {
             glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
             glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, 0, 0, width, height, 0);
         }
-        return new DepthSource(early, width, height, 1, 1, 1, "画云之前的场景深度");
+        return new DepthSource(early, width, height, 1, 1, 1, Told.say("depth.clouds"));
     }
 
     @Override

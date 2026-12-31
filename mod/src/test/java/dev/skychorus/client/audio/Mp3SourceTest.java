@@ -4,11 +4,14 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import dev.skychorus.Fixtures;
 import java.io.ByteArrayOutputStream;
 import org.junit.Test;
 
 /** 用程序拼出来的静音帧检查建表、标签、剪边和定位。声音内容的比对在离线测试里做。 */
 public class Mp3SourceTest {
+    static { Fixtures.speak("zh_cn"); }
+
     private static final int SAMPLES = 1152;
     private final ByteArrayOutputStream file = new ByteArrayOutputStream();
 

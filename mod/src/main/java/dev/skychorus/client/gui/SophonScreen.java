@@ -71,14 +71,15 @@ final class SophonScreen extends DeviceScreen {
 
         groups = place(new ListPane<>(x, y, first, tall - 2 * step, 16, name -> name.equals(group), this::paintGroup, this::pickGroup));
         groupBox = input(x, foot - step - FIELD_H, first, tr("sophon.group.name"), SpeakerBook.LONGEST_NAME, groupName, text -> groupName = text);
-        int each = (first - 2 * TIGHT) / 3;
-        button(x, foot - FIELD_H, each, tr("sophon.group.add"), this::addGroup).when(() -> !groupName.isBlank());
-        button(x + each + TIGHT, foot - FIELD_H, each, tr("sophon.group.rename"), () -> {
+        // 三个按钮按字的长短分宽窄，英文的才写得下。
+        int add = font.width(tr("sophon.group.add")), edit = font.width(tr("sophon.group.rename")), drop = font.width(tr("sophon.group.drop")), spare = (first - 2 * TIGHT - add - edit - drop) / 3;
+        button(x, foot - FIELD_H, add + spare, tr("sophon.group.add"), this::addGroup).when(() -> !groupName.isBlank());
+        button(x + add + spare + TIGHT, foot - FIELD_H, edit + spare, tr("sophon.group.rename"), () -> {
             send(new Action.RenameGroup(group, groupName));
             group = SpeakerBook.clean(groupName);
             groupBox.setValue("");
         }).when(() -> !groupName.isBlank() && named());
-        button(x + first - each, foot - FIELD_H, each, tr("sophon.group.drop"), () -> {
+        button(x + first - drop - spare, foot - FIELD_H, drop + spare, tr("sophon.group.drop"), () -> {
             send(new Action.DropGroup(group));
             pickGroup(SpeakerBook.NONE);
         }).when(this::named);

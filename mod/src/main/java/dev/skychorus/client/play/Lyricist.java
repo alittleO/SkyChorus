@@ -11,6 +11,7 @@ import dev.skychorus.client.lyrics.LyricQuery;
 import dev.skychorus.client.lyrics.LyricStore;
 import dev.skychorus.client.lyrics.LyricStore.Saved;
 import dev.skychorus.client.lyrics.NetEaseLyrics;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.song.Tags;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -82,7 +83,7 @@ public final class Lyricist {
     /** 开播后本地没有歌词时调用。没有打开联网就只提示一句。 */
     void missing(Track track, Say say) {
         if (allowed(track)) search(track, false, say);
-        else say.offline("本地没有歌词。想到网易云音乐和 LRCLIB 查找，点这里打开联网补词");
+        else say.offline(Told.say("lyrics.ask"));
     }
 
     /**
@@ -125,15 +126,16 @@ public final class Lyricist {
     public void fetch(Say say) {
         if (absent(say)) return;
         if (allowed(songs.track())) search(songs.track(), true, say);
-        else say.offline("联网补词是关着的，点这里打开，再重新输入一次");
+        else say.offline(Told.say("lyrics.closed"));
     }
 
     private void search(Track track, boolean chosen, Say say) {
         LyricQuery query = LyricQuery.of(track.tags(), track.name(), track.durationMs());
-        say.line("正在查找 " + query.title() + (query.artist().isEmpty() ? "" : " - " + query.artist()) + " 的歌词");
+        say.line(Told.say("lyrics.searching", query.title(), (query.artist().isEmpty() ? "" : " - " + query.artist())));
         busy = track;
         background(() -> {
             Result result = look(providers, config.words.get(), query, chosen);
+            if (result.best == null && track.isOutside() && query.sampled()) result = look(providers, config.words.get(), query.untimed(), chosen);
             String key = track.key();
             if (result.best != null) store.save(key, new Saved(result.best, chosen));
             return Map.entry(key, result);
@@ -144,19 +146,19 @@ public final class Lyricist {
             candidates = result.all;
             if (result.best != null) {
                 apply(track, new Saved(result.best, chosen), say);
-                if (chosen && candidates.size() > 1) say.line("不对的话可以从候选里换一份，命令是 /skychorus lyrics list");
+                if (chosen && candidates.size() > 1) say.line(Told.say("lyrics.wrong"));
                 return;
             }
             missed.add(done.getKey());
             if (candidates.isEmpty()) {
-                say.line("歌词库里没有这首歌");
+                say.line(Told.say("lyrics.none"));
             } else {
-                say.line(candidates.getFirst().instrumental() ? "歌词库标注它是纯音乐" : "没有时长和歌名都对得上的，下面几份供挑选");
+                say.line(candidates.getFirst().instrumental() ? Told.say("lyrics.instrumental") : Told.say("lyrics.unsure"));
                 say.choices(candidates);
             }
         }, reason -> {
             if (busy == track) busy = null;
-            say.line("没有查到，" + reason);
+            say.line(Told.say("lyrics.failed", reason));
         });
     }
 
@@ -218,21 +220,21 @@ public final class Lyricist {
         if (absent(say)) return;
         Track track = songs.track();
         if (index < 0 || index >= candidates().size()) {
-            say.line("没有这一份，先用 /skychorus lyrics fetch 查找");
+            say.line(Told.say("lyrics.missing"));
             return;
         }
         LyricMatch match = candidates.get(index);
         if (match.text() == null && !match.instrumental() && !allowed(track)) {
-            say.offline("这一份还要再取一次原文，点这里打开联网补词");
+            say.offline(Told.say("lyrics.again"));
             return;
         }
         background(() -> {
             LyricMatch full = complete(match);
-            if (full.text() == null && !full.instrumental()) throw new IOException("这一份没有带时间的歌词");
+            if (full.text() == null && !full.instrumental()) throw Told.io("lyrics.untimed");
             var saved = new Saved(full, true);
             store.save(track.key(), saved);
             return saved;
-        }, saved -> apply(track, saved, say), reason -> say.line("没有换成，" + reason));
+        }, saved -> apply(track, saved, say), reason -> say.line(Told.say("lyrics.kept", reason)));
     }
 
     public void reset(Say say) {
@@ -243,8 +245,8 @@ public final class Lyricist {
             return Inbox.local(track.known(), tags(track), new ArrayList<>());
         }, words -> {
             if (songs.track() == track) track.lyrics(words.lyrics(), words.origin());
-            say.line("已忘掉找来的歌词，现在用的是：" + words.origin());
-        }, reason -> say.line("没有恢复，" + reason));
+            say.line(Told.say("lyrics.forgotten", words.origin()));
+        }, reason -> say.line(Told.say("lyrics.unrestored", reason)));
     }
 
     private void apply(Track track, Saved saved, Say say) {
@@ -253,12 +255,12 @@ public final class Lyricist {
         var words = Inbox.words(saved);
         track.lyrics(words.lyrics(), words.origin());
         matched.accept(track, Math.round(saved.match().seconds() * 1000));
-        say.line("换上 " + saved.match().describe() + "，" + words.lyrics().lines().size() + " 句");
+        say.line(Told.say("lyrics.now", saved.match().describe(), words.lyrics().lines().size()));
     }
 
     private boolean absent(Say say) {
         if (songs.track() != null) return false;
-        say.line("没有在放歌");
+        say.line(Told.say("lyrics.idle"));
         return true;
     }
 
@@ -278,6 +280,6 @@ public final class Lyricist {
 
     static String reason(Throwable error) {
         Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
-        return cause.getMessage() == null ? "连不上歌词库" : cause.getMessage();
+        return cause.getMessage() == null ? Told.say("lyrics.offline") : cause.getMessage();
     }
 }

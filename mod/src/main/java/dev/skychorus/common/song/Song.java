@@ -9,7 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** 同一目录里同名的一组文件，除了 audio 都可以为 null。lyrics 是 .ttml 或 .lrc，translation 是 .zh.lrc。 */
+/** 同一目录里同名的一组文件。除了 audio 都可以为 null，只有歌词的一组连 audio 也没有。lyrics 是 .ttml 或 .lrc，translation 是 .zh.lrc。 */
 public record Song(String stem, Path audio, Path lyrics, Path translation, Path show, Path cover) {
     public static final List<String> PLAYABLE = List.of(".flac", ".ogg", ".mp3", ".wav", ".opus", ".m4a", ".aac");
 
@@ -42,6 +42,17 @@ public record Song(String stem, Path audio, Path lyrics, Path translation, Path 
     public static String stem(String name, List<String> types) {
         for (String type : types) if (name.endsWith(type)) return name.substring(0, name.length() - type.length());
         return null;
+    }
+
+    /** 只有歌词、没有同名录音的。它们不能播，跟随电脑播放器时才用得上。audio 为 null。 */
+    public static List<Song> unsung(Map<String, Path> files) {
+        Map<String, Song> found = new TreeMap<>();
+        files.forEach((key, file) -> {
+            String stem = stem(key, List.of(".ttml", ".lrc"));
+            if (stem == null || stem.endsWith(".zh") || any(files, stem, PLAYABLE.toArray(String[]::new)) != null) return;
+            found.putIfAbsent(stem, new Song(file.getFileName().toString().substring(0, stem.length()), null, any(files, stem, ".ttml", ".lrc"), any(files, stem, ".zh.lrc"), null, null));
+        });
+        return List.copyOf(found.values());
     }
 
     /** 排在前面的扩展名优先。 */

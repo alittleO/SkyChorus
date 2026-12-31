@@ -4,6 +4,7 @@ import dev.skychorus.client.lyrics.LyricQuery;
 import dev.skychorus.client.lyrics.LyricStore;
 import dev.skychorus.client.sky.Cover;
 import dev.skychorus.client.sky.Palette;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.song.Adts;
 import dev.skychorus.common.song.AudioProbe;
 import dev.skychorus.common.song.Mp4;
@@ -85,27 +86,28 @@ public final class Inbox {
                 for (String name : files.keySet()) {
                     String stem = Song.stem(name, UNSUPPORTED);
                     if (stem == null || !name.equals(wanted) && !stem.equals(wanted)) continue;
-                    throw new IllegalArgumentException("“" + files.get(name).getFileName()
-                            + "”的格式还放不了，目前支持 " + AudioProbe.KNOWN);
+                    throw Told.bad("inbox.other", files.get(name).getFileName(), AudioProbe.known());
                 }
             }
-            throw new IllegalArgumentException("收件箱里没有“" + query.strip() + "”");
+            throw Told.bad("inbox.none", query.strip());
         }
         if (same.size() > 1) {
-            throw new IllegalArgumentException("有多个同名录音，请写上扩展名："
-                    + String.join("、", same.stream().map(Song::file).toList()));
+            throw Told.bad("inbox.same", String.join(Told.say("comma"), same.stream().map(Song::file).toList()));
         }
         return same.get(0);
     }
 
-    /** 电脑播放器在放的这一首，收件箱里有没有。先比文件名，再比时长。没有时为 null。 */
+    /** 电脑播放器在放的这一首，收件箱里有没有。先比文件名，再比时长。只放了歌词、没有录音的排在后面。没有时为 null。 */
     public Song same(LyricQuery wanted) throws IOException {
-        for (Song song : songs()) {
+        List<Song> all = new ArrayList<>(songs());
+        for (Map<String, Path> files : folders()) all.addAll(Song.unsung(files));
+        for (Song song : all) {
             var named = LyricQuery.of(Tags.NONE, song.stem(), 0);
             // 有人把歌手写在前面。
             if (!wanted.same(named.title(), named.artist()) && (named.artist().isEmpty() || !wanted.same(named.artist(), named.title()))) continue;
-            // 有一边没写歌手，就要靠时长认。
-            if (wanted.seconds() <= 0 && !named.artist().isEmpty() && !wanted.artist().isEmpty()) return song;
+            // 播放器没有报时长、报的是试听的时长，或者这里只有歌词时，歌名和歌手都对得上就算。有一边没写歌手，就要靠时长认。
+            if ((wanted.seconds() <= 0 || wanted.sampled() || song.audio() == null) && !named.artist().isEmpty() && !wanted.artist().isEmpty()) return song;
+            if (song.audio() == null) continue;
             try {
                 if (wanted.seconds() > 0 && Math.abs(AudioProbe.read(song.audio()).durationMs() / 1000.0 - wanted.seconds()) <= 3) return song;
             } catch (IOException ignored) {
@@ -139,7 +141,7 @@ public final class Inbox {
         // 广播里冻结的歌词优先，大家看到的才是同一份。
         Words words = words(song, tags, origin == null ? store : null, notes);
         if (origin != null && song.lyrics() != null && !words.lyrics.lines().isEmpty()) words = new Words(words.lyrics, origin);
-        Show show = text(song.show(), "演出标记", Show.NONE, Show::parse, notes);
+        Show show = text(song.show(), Told.say("inbox.part.show"), Show.NONE, Show::parse, notes);
         notes.addAll(show.notes());
         PcmSource source = open(song.audio());
         notes.addAll(source.notes());
@@ -158,30 +160,30 @@ public final class Inbox {
     public static Words words(LyricStore.Saved saved) {
         String text = saved.match().text();
         return new Words(text == null ? Lyrics.NONE : Lyrics.read(text),
-                saved.match().source() + (saved.bound() ? "，已绑定" : ""));
+                saved.match().from() + (saved.bound() ? Told.say("inbox.bound") : ""));
     }
 
     /** 不联网能找到的歌词。 */
     public static Words local(Song song, Tags tags, List<String> notes) {
         if (song.lyrics() != null) {
             int before = notes.size();
-            Lyrics lyrics = text(song.lyrics(), "歌词", Lyrics.NONE, Lyrics::read, notes);
-            if (lyrics.lines().isEmpty() && notes.size() == before) notes.add("歌词文件里没有可以显示的句子");
-            if (lyrics.garbled()) notes.add("歌词里有认不出的字，可能是编码不对。可以用 /skychorus lyrics fetch 重新匹配");
+            Lyrics lyrics = text(song.lyrics(), Told.say("inbox.part.lyrics"), Lyrics.NONE, Lyrics::read, notes);
+            if (lyrics.lines().isEmpty() && notes.size() == before) notes.add(Told.say("inbox.lines"));
+            if (lyrics.garbled()) notes.add(Told.say("inbox.garbled"));
             if (song.translation() != null) {
-                lyrics = lyrics.withTranslation(text(song.translation(), "译文", Lyrics.NONE, Lyrics::read, notes));
+                lyrics = lyrics.withTranslation(text(song.translation(), Told.say("inbox.part.translation"), Lyrics.NONE, Lyrics::read, notes));
             }
             if (!lyrics.lines().isEmpty()) return new Words(lyrics, song.lyrics().getFileName().toString());
         }
         if (tags.lyrics() != null && Tags.timed(tags.lyrics())) {
             try {
                 Lyrics lyrics = Lyrics.read(tags.lyrics());
-                if (!lyrics.lines().isEmpty() && !lyrics.garbled()) return new Words(lyrics, "录音自带");
+                if (!lyrics.lines().isEmpty() && !lyrics.garbled()) return new Words(lyrics, Told.say("inbox.embedded"));
             } catch (IllegalArgumentException ignored) {
                 // 标签里放的不是歌词格式，当作没有。
             }
         }
-        return new Words(Lyrics.NONE, "没有歌词");
+        return new Words(Lyrics.NONE, Told.say("inbox.words"));
     }
 
     /** 同名图片优先，其次录音自带的封面。 */
@@ -208,10 +210,10 @@ public final class Inbox {
     private static <T> T text(Path file, String what, T none, Function<String, T> parse, List<String> notes) {
         if (file == null) return none;
         try {
-            if (Files.size(file) > MAX_TEXT) throw new IllegalArgumentException("文件超过 4 MiB");
+            if (Files.size(file) > MAX_TEXT) throw Told.bad("inbox.small");
             return parse.apply(Lyrics.decode(Files.readAllBytes(file)));
         } catch (IOException | IllegalArgumentException e) {
-            notes.add(what + "没有读入，" + e.getMessage());
+            notes.add(Told.say("inbox.unread", what, e.getMessage()));
             return none;
         }
     }
@@ -220,7 +222,7 @@ public final class Inbox {
     static PcmSource open(Path file) throws IOException {
         try (FileChannel channel = FileChannel.open(file)) {
             long size = channel.size();
-            if (size > MAX_AUDIO) throw new IOException("音频超过 512 MiB");
+            if (size > MAX_AUDIO) throw Told.io("inbox.big");
             String type = AudioProbe.type(channel);
             if (type.equals("mp3")) return new Mp3Source(Files.readAllBytes(file));
             Mp4 m4a = type.equals("m4a") ? Mp4.read(channel) : null;
@@ -255,7 +257,7 @@ public final class Inbox {
             });
         } catch (IOException | RuntimeException e) {
             release.run();
-            if (e instanceof IndexOutOfBoundsException) throw new IOException("录音文件不完整");
+            if (e instanceof IndexOutOfBoundsException) throw Told.io("inbox.cut");
             throw e;
         }
     }

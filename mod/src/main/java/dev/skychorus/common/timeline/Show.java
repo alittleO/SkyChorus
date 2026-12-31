@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import dev.skychorus.common.Told;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -52,21 +53,21 @@ public final class Show {
         try {
             root = JsonParser.parseString(json).getAsJsonObject();
         } catch (JsonParseException | IllegalStateException e) {
-            throw new IllegalArgumentException("不是有效的 JSON 对象");
+            throw Told.bad("show.json");
         }
         if (root.has("version") && number(root, "version", -1) != 1) {
-            throw new IllegalArgumentException("只认识 version 1");
+            throw Told.bad("show.version");
         }
         if (!root.has("events")) return NONE;
-        if (!root.get("events").isJsonArray()) throw new IllegalArgumentException("events 应当是列表");
+        if (!root.get("events").isJsonArray()) throw Told.bad("show.events");
         var list = root.getAsJsonArray("events");
-        if (list.size() > MAX_EVENTS) throw new IllegalArgumentException("标记超过 " + MAX_EVENTS + " 个");
+        if (list.size() > MAX_EVENTS) throw Told.bad("show.many", MAX_EVENTS);
         List<Event> events = new ArrayList<>();
         List<String> notes = new ArrayList<>();
         for (int i = 0; i < list.size(); i++) {
             JsonElement item = list.get(i);
-            String problem = item.isJsonObject() ? read(item.getAsJsonObject(), events) : "不是对象";
-            if (problem != null) notes.add("第 " + (i + 1) + " 个标记" + problem);
+            String problem = item.isJsonObject() ? read(item.getAsJsonObject(), events) : Told.say("show.object");
+            if (problem != null) notes.add(Told.say("show.cue", (i + 1), problem));
         }
         events.sort(Comparator.comparingLong(Event::atMs));
         return new Show(List.copyOf(events), List.copyOf(notes));
@@ -76,14 +77,14 @@ public final class Show {
         String type = item.has("type") && item.get("type").isJsonPrimitive() ? item.get("type").getAsString() : "";
         Kind kind = null;
         for (Kind k : Kind.values()) if (k.id.equals(type)) kind = k;
-        if (kind == null) return "类型 \"" + type + "\" 不认识，已跳过";
+        if (kind == null) return Told.say("show.type", type);
         double at = number(item, "atMs", Double.NaN);
-        if (!(at >= 0) || at > Integer.MAX_VALUE) return "没有可用的 atMs，已跳过";
+        if (!(at >= 0) || at > Integer.MAX_VALUE) return Told.say("show.at");
         double duration = number(item, "durationMs", kind.duration), strength = number(item, "strength", kind.strength);
-        if (Double.isNaN(duration) || Double.isNaN(strength)) return "时长或强度不是数字，已跳过";
+        if (Double.isNaN(duration) || Double.isNaN(strength)) return Told.say("show.number");
         double d = Math.clamp(duration, MIN_DURATION, MAX_DURATION), s = Math.clamp(strength, 0.0, 1.0);
         events.add(new Event(kind, Math.round(at), Math.round(d), (float)s));
-        return d == duration && s == strength ? null : "超出范围，已收进允许的时长和强度";
+        return d == duration && s == strength ? null : Told.say("show.range");
     }
 
     /** 没写时用默认值，写了但不是数字时返回 NaN。 */

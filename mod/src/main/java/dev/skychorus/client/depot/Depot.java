@@ -3,6 +3,7 @@ package dev.skychorus.client.depot;
 import dev.skychorus.SkyChorus;
 import dev.skychorus.client.audio.Inbox;
 import dev.skychorus.client.config.Config;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.protocol.Courier;
 import dev.skychorus.common.protocol.Fetcher;
 import dev.skychorus.common.protocol.Line;
@@ -152,7 +153,7 @@ public final class Depot {
 
     /** 只登记玩家确认的文件。录音摘要用来匹配曲库，投歌词时不登记本地录音路径。 */
     public synchronized int offer(Parcel parcel, boolean wordsOnly) {
-        if (session == null) throw new IllegalStateException("没有连接电台");
+        if (session == null) throw new IllegalStateException(Told.say("depot.none"));
         Map<String, Path> files = new HashMap<>();
         String audio = parcel.song().hash();
         for (Part part : parcel.song().parts()) {
@@ -223,7 +224,7 @@ public final class Depot {
     public CompletableFuture<Song> gather(SongRef song) {
         drop();
         Session source = session;
-        if (source == null) return CompletableFuture.failedFuture(new IOException("还没有连上电台"));
+        if (source == null) return CompletableFuture.failedFuture(Told.io("depot.waiting"));
         var g = new Gathering(song.title());
         current = g;
         return CompletableFuture.supplyAsync(() -> {
@@ -243,7 +244,7 @@ public final class Depot {
                         SkyChorus.LOG.warn("[SkyChorus] {} 的歌词或封面没有取到，{}", song.title(), reason(e));
                     }
                 });
-                if (g.dropped) throw new IOException("已经换台");
+                if (g.dropped) throw Told.io("depot.switched");
                 return new Song(song.title(), audio, own == null ? got.get(song.sheet().lyrics().hash()) : own.lyrics(),
                         own == null ? got.get(song.sheet().translation().hash()) : own.translation(),
                         got.get(song.sheet().show().hash()), got.get(song.sheet().cover().hash()));
@@ -259,10 +260,10 @@ public final class Depot {
     private CompletableFuture<Path> obtain(Part part, SongRef song, Gathering g, Session s) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                if (g.dropped || session != s) throw new IOException("已经换台");
+                if (g.dropped || session != s) throw Told.io("depot.switched");
                 Path here = nearby(part, song, s);
                 if (here != null) return here;
-                if (g.dropped) throw new IOException("已经换台");
+                if (g.dropped) throw Told.io("depot.switched");
                 g.have.put(part, 0L);
                 Path file = null;
                 if (s.mirror != null && config.mirror.get() && Part.AUDIO.contains(part.type())) {
@@ -280,7 +281,7 @@ public final class Depot {
             } catch (ExecutionException e) {
                 throw new CompletionException(e.getCause());
             } catch (InterruptedException e) {
-                throw new CompletionException(new IOException("被打断"));
+                throw new CompletionException(Told.io("depot.interrupted"));
             }
         }, pool);
     }

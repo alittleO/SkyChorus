@@ -1,6 +1,7 @@
 package dev.skychorus.client.sky;
 
 import dev.skychorus.SkyChorus;
+import dev.skychorus.common.Told;
 import java.awt.Font;
 import java.awt.FontFormatException;
 import java.io.IOException;
@@ -65,11 +66,11 @@ public final class FontFolder {
      */
     public String add(Path file) throws IOException {
         String name = file.getFileName().toString();
-        if (!font(name)) throw new IOException("“" + name + "”不是字体文件，要 .ttf、.otf 或 .ttc");
+        if (!font(name)) throw Told.io("font.other", name);
         try {
             Font.createFont(Font.TRUETYPE_FONT, file.toFile());
         } catch (FontFormatException | RuntimeException e) {
-            throw new IOException("“" + name + "”读不出来，文件可能坏了，或者是不支持的字体", e);
+            throw new IOException(Told.say("font.broken", name), e);
         }
         Files.createDirectories(home);
         String stem = title(name), kind = name.substring(name.length() - 4);

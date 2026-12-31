@@ -31,6 +31,8 @@ import org.junit.rules.TemporaryFolder;
 
 /** 发送和接收两端接在一起，中间是一条会延迟、会堵、会断的线。 */
 public class CourierTest {
+    static { Fixtures.speak("zh_cn"); }
+
     private static final UUID WHO = UUID.randomUUID();
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
     private final ScheduledExecutorService here = Executors.newSingleThreadScheduledExecutor(), there = Executors.newSingleThreadScheduledExecutor(), wire = Executors.newSingleThreadScheduledExecutor();

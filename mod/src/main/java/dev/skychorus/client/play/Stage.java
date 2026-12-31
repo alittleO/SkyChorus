@@ -16,6 +16,7 @@ import dev.skychorus.client.sky.SkyRenderer;
 import dev.skychorus.client.station.Follower;
 import dev.skychorus.client.station.Follower.Order;
 import dev.skychorus.client.station.StationClient;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.library.LibraryAction;
 import dev.skychorus.common.online.Sources;
 import dev.skychorus.common.song.Song;
@@ -155,7 +156,7 @@ public final class Stage {
 
     /** 先取来再放。取过的马上就放。 */
     public void play(OnlineSong song, Say say) {
-        say.line("正在取 " + song.name());
+        say.line(Told.say("stage.fetching", song.name()));
         online.fetch(song, got -> play(got, say), say::line);
     }
 
@@ -163,13 +164,13 @@ public final class Stage {
     public void keep(Say say, Runnable done) {
         Song mine = mine();
         if (!online.cache().holds(mine)) {
-            say.line("现在放的不是在线取来的歌");
+            say.line(Told.say("stage.local"));
             return;
         }
         online.run(() -> Optional.ofNullable(online.cache().save(mine, inbox.home())), name -> {
-            say.line(name.isPresent() ? "已存进收件箱：" + name.get() : "收件箱里已经有这一首了");
+            say.line(name.isPresent() ? Told.say("stage.saved", name.get()) : Told.say("stage.had"));
             done.run();
-        }, reason -> say.line("没有存成，" + reason));
+        }, reason -> say.line(Told.say("stage.unsaved", reason)));
     }
 
     /** 开始或不再跟随电脑播放器。自己放着的歌会停下，两边不会一起响。 */
@@ -177,7 +178,7 @@ public final class Stage {
         if (!on) {
             desktop.enable(false);
             settle();
-            say.line("不再跟随电脑播放器");
+            say.line(Told.say("stage.unfollow"));
             return;
         }
         if (Desktop.unsupported() != null) {
@@ -190,7 +191,7 @@ public final class Stage {
         if (heard == null) songs.stop();
         desktop.enable(true);
         borrow();
-        say.line("开始跟随电脑播放器。声音仍由那边出，这里只点亮天空");
+        say.line(Told.say("stage.follow"));
     }
 
     /** 电脑播放器换了一首。 */
@@ -224,12 +225,10 @@ public final class Stage {
             if (at > 0) songs.seek(at);
             songs.pause(paused);
             int lines = track.lyrics().lines().size(), events = track.show().events().size();
-            say.line("开始播放 %s（%s，%s），%s，%s".formatted(track.name(), SongPlayer.time(track.durationMs()), track.format(),
-                    lines == 0 ? "没有歌词" : lines + " 句" + (track.lyrics().worded() ? "逐字" : "") + "歌词" + (track.lyrics().translated() ? "带译文" : ""),
-                    events == 0 ? "没有演出标记" : events + " 个演出标记"));
+            say.line(Told.say("stage.playing", track.name(), SongPlayer.time(track.durationMs()), track.format(), lines == 0 ? Told.say("stage.words.none") : Told.say("stage.words", lines, (track.lyrics().worded() ? Told.say("stage.worded") : ""), (track.lyrics().translated() ? Told.say("stage.translated") : "")), events == 0 ? Told.say("stage.show.none") : Told.say("stage.show", events)));
             track.notes().forEach(say::line);
             if (lines == 0) words.missing(track, say);
-        }, reason -> { if (requests.personal(mine)) say.line(song.file() + " 放不了，" + reason); });
+        }, reason -> { if (requests.personal(mine)) say.line(Told.say("stage.failed", song.file(), reason)); });
     }
 
     private void begin(Track track) {
@@ -372,7 +371,7 @@ public final class Stage {
         speakers.onAir(next);
         long mine = requests.broadcast();
         SongRef wanted = next.song();
-        String origin = !wanted.sheet().lyrics().present() ? null : wanted.track().isEmpty() ? "房主分享" : "公共曲库第 " + wanted.version() + " 版";
+        String origin = !wanted.sheet().lyrics().present() ? null : wanted.track().isEmpty() ? Told.say("stage.shared") : Told.say("stage.version", wanted.version());
         depot.gather(wanted).thenApplyAsync(song -> {
             try {
                 return Inbox.load(song, store, origin);
@@ -451,7 +450,7 @@ public final class Stage {
         parcel(song, p -> {
             if (!p.source().isEmpty()) {
                 // 网上取来的歌不能绕过审核直接传给别人，存进收件箱以后也一样。
-                failed.accept("《" + p.song().title() + "》取自 " + Sources.host(p.source()) + "，要先投稿入库。审核通过后，从公共曲库里选它开播");
+                failed.accept(Told.say("stage.disc", p.song().title(), Sources.host(p.source())));
                 return;
             }
             LibraryServer.lend(p.files());
@@ -483,7 +482,7 @@ public final class Stage {
     private void parcel(Song song, Consumer<Parcel> then, Consumer<String> failed) {
         BooleanSupplier connected = depot.connection();
         if (!connected.getAsBoolean()) {
-            failed.accept("电台连接已断开");
+            failed.accept(Told.say("stage.cut"));
             return;
         }
         CompletableFuture.supplyAsync(() -> {
@@ -505,10 +504,10 @@ public final class Stage {
         // 试听和广播共用一个收件位置，先退出旧广播。试听失败或取消后下一刻重新选台。
         release();
         long mine = requests.preview();
-        say.line("正在取 " + song.title());
+        say.line(Told.say("stage.fetching", song.title()));
         depot.gather(song).whenCompleteAsync((found, error) -> {
             if (!requests.endPreview(mine)) return;
-            if (error != null) say.line(song.title() + " 放不了，" + Lyricist.reason(error));
+            if (error != null) say.line(Told.say("stage.failed", song.title(), Lyricist.reason(error)));
             else play(found, 0, false, false, say);
         }, Minecraft.getInstance());
     }
@@ -535,7 +534,7 @@ public final class Stage {
                 throw new CompletionException(e);
             }
         }, Util.ioPool()).whenCompleteAsync((list, error) -> {
-            if (error != null) failed.accept("收件箱读不了，" + Lyricist.reason(error));
+            if (error != null) failed.accept(Told.say("stage.inbox", Lyricist.reason(error)));
             else then.accept(list);
         }, Minecraft.getInstance());
     }

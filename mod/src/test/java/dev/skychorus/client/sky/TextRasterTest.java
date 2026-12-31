@@ -8,6 +8,12 @@ import static org.junit.Assert.assertTrue;
 import dev.skychorus.client.config.Config.Font;
 import dev.skychorus.client.config.Config.Latin;
 import dev.skychorus.client.sky.TextRaster.Style;
+import java.awt.GraphicsEnvironment;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Stream;
 import org.junit.Test;
 
 /** 每台电脑装的字体不同，这里只检查选字体的规则。 */
@@ -29,7 +35,7 @@ public class TextRasterTest {
 
     @Test
     public void bundledFontsLoadAndSwitch() {
-        String[][] pairs = {{"ZHUQUE", "Instrument Serif", "Zhuque Fangsong"}, {"CINEMA", "Instrument Serif", "Noto Serif SC"}, {"WENKAI", "Cormorant Garamond", "LXGW WenKai"}};
+        String[][] pairs = {{"ZHUQUE", "Instrument Serif", "Zhuque Fangsong"}};
         for (String[] pair : pairs) {
             var raster = new TextRaster(new Style(Font.valueOf(pair[0]), ""));
             assertNull(raster.missing());
@@ -41,9 +47,7 @@ public class TextRasterTest {
             for (String word : new String[] {"晚风把操场吹成了海", "Evening Bell", "夕焼けの校庭", "臺灣"}) assertTrue(word, inked(raster.render(word, 24)));
         }
         // 手写体用自己的字母，或配一款衬线西文。缺的标点、假名和繁体字由自带的字体补，不靠玩家电脑上装了什么。
-        String[][] hands = {{"YOZAI", "Yozai", "Yozai", "Yozai"}, {"SMILEY", "Smiley Sans", "Smiley Sans", "Smiley Sans"}, {"QIUHONG", "Instrument Serif", "Slideqiuhong", "Zhuque Fangsong"},
-                {"CHUNFENG", "Cormorant Garamond", "Slidechunfeng", "Zhuque Fangsong"}, {"FOXI", "Instrument Serif", "Slidefu", "Zhuque Fangsong"}, {"LONGCANG", "Long Cang", "Long Cang", "Zhuque Fangsong"},
-                {"ZHIMANG", "Zhi Mang Xing", "Zhi Mang Xing", "Zhuque Fangsong"}, {"MASHAN", "Ma Shan Zheng", "Ma Shan Zheng", "Noto Serif SC"}, {"LIUJIAN", "Liu Jian Mao Cao", "Liu Jian Mao Cao", "Zhuque Fangsong"}};
+        String[][] hands = {{"CHUNFENG", "Cormorant Garamond", "Slidechunfeng", "Zhuque Fangsong"}, {"LONGCANG", "Long Cang", "Long Cang", "Zhuque Fangsong"}, {"YOZAI", "Yozai", "Yozai", "Yozai"}};
         for (String[] hand : hands) {
             var raster = new TextRaster(new Style(Font.valueOf(hand[0]), ""));
             assertNull(raster.missing());
@@ -53,16 +57,30 @@ public class TextRasterTest {
             assertTrue(hand[0] + " 间隔号走 " + raster.fontOf("风·", 1), raster.fontOf("风·", 1).startsWith(hand[2]) || raster.fontOf("风·", 1).startsWith(hand[3]));
             for (String word : new String[] {"晚风把操场吹成了海", "“回头，”他说……", "Evening café", "夕焼けの校庭", "臺灣"}) assertTrue(word, inked(raster.render(word, 24)));
         }
-        assertEquals("连系统字体和自定义路径一共十五项", 15, Font.values().length);
+        assertEquals("自带四款，系统三款，还有自选的", List.of("ZHUQUE", "CHUNFENG", "LONGCANG", "YOZAI", "KAI", "SYSTEM", "SANS", "CUSTOM"), Arrays.stream(Font.values()).map(Enum::name).toList());
+        assertEquals(List.of("ZHUQUE", "CHUNFENG", "LONGCANG", "YOZAI"), Arrays.stream(Font.values()).filter(Font::bundled).map(Enum::name).toList());
         String system = new TextRaster(new Style(Font.SYSTEM, "")).mainFont();
         assertTrue("仍可换回系统字体 " + system, !system.contains("Instrument"));
+    }
+
+    /** 装了楷体就用楷体，没装时说一声，用默认的顶上。宋体同理，只是不用说。 */
+    @Test
+    public void systemFontsAreFoundByName() {
+        var installed = new HashSet<>(Arrays.asList(GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames(Locale.ENGLISH)));
+        String kai = Stream.of("KaiTi", "STKaiti", "Kaiti SC", "Kaiti TC", "BiauKai", "BiauKaiTC", "DFKai-SB", "KaiTi_GB2312", "AR PL UKai CN").filter(installed::contains).findFirst().orElse(null);
+        var raster = new TextRaster(new Style(Font.KAI, ""));
+        assertEquals(kai == null, raster.missing() != null);
+        assertEquals(kai == null ? "Zhuque Fangsong (technical preview)" : kai, raster.fontOf("晚", 0));
+        assertTrue(raster.fontOf("Evening", 0), raster.fontOf("Evening", 0).startsWith(kai == null ? "Instrument Serif" : "Cormorant Garamond"));
+        assertTrue("字母仍可另选", new TextRaster(new Style(Font.KAI, "", Latin.BODONI, "")).fontOf("Evening", 0).startsWith("Bodoni Moda"));
+        assertTrue(inked(raster.render("晚风把操场吹成了海 Evening", 24)));
+        Stream.of("SimSun", "Songti SC", "STSong").filter(installed::contains).findFirst().ifPresent(song -> assertEquals(song, new TextRaster(new Style(Font.SYSTEM, "")).fontOf("晚", 0)));
     }
 
     /** 字母单独换一款，汉字和中文标点不受影响。 */
     @Test
     public void lettersCanUseTheirOwnFont() {
-        String[][] letters = {{"INSTRUMENT", "Instrument Serif"}, {"CORMORANT", "Cormorant Garamond"}, {"BODONI", "Bodoni Moda"}, {"DMSERIF", "DM Serif Display"}, {"WENKAI", "LXGW WenKai"},
-                {"YOZAI", "Yozai"}, {"SMILEY", "Smiley Sans"}, {"LONGCANG", "Long Cang"}, {"ZHIMANG", "Zhi Mang Xing"}, {"MASHAN", "Ma Shan Zheng"}, {"LIUJIAN", "Liu Jian Mao Cao"}};
+        String[][] letters = {{"INSTRUMENT", "Instrument Serif"}, {"CORMORANT", "Cormorant Garamond"}, {"BODONI", "Bodoni Moda"}, {"DMSERIF", "DM Serif Display"}, {"YOZAI", "Yozai"}, {"LONGCANG", "Long Cang"}};
         for (String[] l : letters) for (Font han : new Font[] {Font.ZHUQUE, Font.YOZAI}) {
             var raster = new TextRaster(new Style(han, "", Latin.valueOf(l[0]), ""));
             String own = han == Font.YOZAI ? "Yozai" : "Zhuque Fangsong";
@@ -85,7 +103,7 @@ public class TextRasterTest {
         }
         assertEquals("本来就是同一款时，大小照原样", new TextRaster(new Style(Font.YOZAI, "")).render("Evening Bell", 24).rowWidths()[0],
                 new TextRaster(new Style(Font.YOZAI, "", Latin.YOZAI, "")).render("Evening Bell", 24).rowWidths()[0], 0);
-        for (Latin latin : new Latin[] {Latin.SANS, Latin.SYSTEM}) for (Font han : new Font[] {Font.CINEMA, Font.SANS, Font.SYSTEM}) {
+        for (Latin latin : new Latin[] {Latin.SANS, Latin.SYSTEM}) for (Font han : new Font[] {Font.CHUNFENG, Font.SANS, Font.SYSTEM}) {
             var raster = new TextRaster(new Style(han, "", latin, ""));
             assertNull(raster.missing());
             assertTrue(inked(raster.render("晚风 evening", 24)));
@@ -96,31 +114,28 @@ public class TextRasterTest {
     public void ownFontsWorkForLettersToo() throws Exception {
         var file = java.nio.file.Files.createTempFile("skychorus", ".ttf");
         file.toFile().deleteOnExit();
-        try (var in = TextRaster.class.getResourceAsStream("/assets/skychorus/fonts/smiley_sans/SmileySans-Oblique.ttf")) {
+        try (var in = TextRaster.class.getResourceAsStream("/assets/skychorus/fonts/long_cang/LongCang-Regular.ttf")) {
             java.nio.file.Files.copy(in, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
-        for (Style style : new Style[] {new Style(Font.CINEMA, "", Latin.CUSTOM, file.toString()), new Style(Font.ZHUQUE, "", Latin.CUSTOM, file.toString())}) {
+        for (Style style : new Style[] {new Style(Font.CHUNFENG, "", Latin.CUSTOM, file.toString()), new Style(Font.ZHUQUE, "", Latin.CUSTOM, file.toString())}) {
             var raster = new TextRaster(style);
             assertNull(raster.missing());
-            assertTrue(raster.fontOf("Evening", 0).startsWith("Smiley Sans"));
-            assertTrue("这款也有汉字，但只管字母", !raster.fontOf("晚", 0).startsWith("Smiley Sans"));
+            assertTrue(raster.fontOf("Evening", 0).startsWith("Long Cang"));
+            assertTrue("这款也有汉字，但只管字母", !raster.fontOf("晚", 0).startsWith("Long Cang"));
         }
         // 中文用自选的，字母用自带的。
         var both = new TextRaster(new Style(Font.CUSTOM, file.toString(), Latin.BODONI, ""));
-        assertTrue(both.fontOf("Evening", 0).startsWith("Bodoni Moda") && both.fontOf("晚", 0).startsWith("Smiley Sans"));
+        assertTrue(both.fontOf("Evening", 0).startsWith("Bodoni Moda") && both.fontOf("晚", 0).startsWith("Long Cang"));
         // 打不开时说明原因，退回原本的搭配。
-        var lost = new TextRaster(new Style(Font.WENKAI, "", Latin.CUSTOM, "没有这种字体"));
+        var lost = new TextRaster(new Style(Font.CHUNFENG, "", Latin.CUSTOM, "没有这种字体"));
         assertNotNull(lost.missing());
-        assertTrue(lost.fontOf("Evening", 0).startsWith("Cormorant Garamond") && lost.fontOf("晚", 0).startsWith("LXGW WenKai"));
+        assertTrue(lost.fontOf("Evening", 0).startsWith("Cormorant Garamond") && lost.fontOf("晚", 0).startsWith("Slidechunfeng"));
     }
 
     /** 画出来的笔画和字体文件里的轮廓逐点一致，没有描粗。 */
     @Test
     public void strokesKeepTheirDesignedWeight() throws Exception {
-        String[][] files = {{"ZHUQUE", "zhuque_fangsong/ZhuqueFangsong-CJKCommon.ttf"}, {"CINEMA", "noto_serif_sc/NotoSerifSC-Medium-CJKCommon.ttf"}, {"WENKAI", "lxgw_wenkai/LXGWWenKai-Regular.ttf"},
-                {"YOZAI", "yozai/Yozai-Regular.ttf"}, {"SMILEY", "smiley_sans/SmileySans-Oblique.ttf"}, {"QIUHONG", "slidefont/Slideqiuhong-Regular.ttf"}, {"CHUNFENG", "slidefont/Slidechunfeng-Regular.ttf"},
-                {"FOXI", "slidefont/Slidefu-Regular.ttf"}, {"LONGCANG", "long_cang/LongCang-Regular.ttf"}, {"ZHIMANG", "zhi_mang_xing/ZhiMangXing-Regular.ttf"},
-                {"MASHAN", "ma_shan_zheng/MaShanZheng-Regular.ttf"}, {"LIUJIAN", "liu_jian_mao_cao/LiuJianMaoCao-Regular.ttf"}};
+        String[][] files = {{"ZHUQUE", "zhuque_fangsong/ZhuqueFangsong-Regular.ttf"}, {"CHUNFENG", "slidefont/Slidechunfeng-Regular.ttf"}, {"LONGCANG", "long_cang/LongCang-Regular.ttf"}, {"YOZAI", "yozai/Yozai-Regular.ttf"}};
         for (String[] f : files) {
             java.awt.Font own;
             try (var in = TextRaster.class.getResourceAsStream("/assets/skychorus/fonts/" + f[1])) {
@@ -162,8 +177,7 @@ public class TextRasterTest {
     @Test
     public void licensesShipWithTheFonts() throws Exception {
         String whole = null;
-        for (String folder : new String[] {"instrument_serif", "bodoni_moda", "dm_serif_display", "zhuque_fangsong", "noto_serif_sc", "cormorant_garamond", "lxgw_wenkai",
-                "yozai", "smiley_sans", "slidefont", "long_cang", "zhi_mang_xing", "ma_shan_zheng", "liu_jian_mao_cao", "noto_sans_sc"}) {
+        for (String folder : new String[] {"instrument_serif", "bodoni_moda", "dm_serif_display", "cormorant_garamond", "zhuque_fangsong", "slidefont", "long_cang", "yozai", "noto_sans_sc"}) {
             // 界面的字体归游戏的资源系统管，那里的路径只能用小写。
             try (var in = TextRaster.class.getResourceAsStream(folder.equals("noto_sans_sc") ? "/assets/skychorus/font/noto_sans_sc/ofl.txt" : "/assets/skychorus/fonts/" + folder + "/OFL.txt")) {
                 assertNotNull(folder, in);
@@ -177,14 +191,23 @@ public class TextRasterTest {
                 if (folder.equals("zhuque_fangsong")) assertTrue("和字体里写的版权声明一致", text.startsWith("Copyright 2023 JadeFoci"));
             }
         }
-        // 这几款保留了字体名，文件必须一个字节都不改。
+        // 悠哉和 DM Serif Display 保留了字体名，朱雀仿宋的作者希望只传播原件。四款中文字体都用官方原件，一个字节都不改。
         String[][] kept = {{"yozai/Yozai-Regular.ttf", "0efc843308810c04ec394d8af27d0871ada3a9cc4860a226abde88a1bc67b3bd"},
                 {"dm_serif_display/DMSerifDisplay-Regular.ttf", "8cc3643535edf039aa5d95440a8542735e9197e4f4b8d9303e980fefbf5ab616"},
-                {"smiley_sans/SmileySans-Oblique.ttf", "b447d7e781f08bc95c4c9f23ba71ed2b8ebb639aa7184485c71c4ca5afcd25c4"}};
+                {"zhuque_fangsong/ZhuqueFangsong-Regular.ttf", "558c62730844fe54ba220146ed62f859d4e2880188d92d985f8921c6e3743bc4"},
+                {"slidefont/Slidechunfeng-Regular.ttf", "0c2c7998ca39dd2be38e302a457198ea6e573af2834ccd84015fe714f9569cca"},
+                {"long_cang/LongCang-Regular.ttf", "e5bf2c3f24ef2327c6f136d8f73e2f9dfdf44896fdbeb35a9515f44777bb91bc"}};
         for (String[] k : kept) try (var in = TextRaster.class.getResourceAsStream("/assets/skychorus/fonts/" + k[0])) {
             assertEquals(k[0], k[1], java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(in.readAllBytes())));
         }
-        for (String gone : new String[] {"playfair_display/PlayfairDisplay-Regular.ttf", "noto_serif_sc/NotoSerifSC-Light-CJKCommon.ttf"}) {
+        // 打包进 JAR 的许可清单，列的正好是实际带着的这几款。
+        String listed = java.nio.file.Files.readString(java.nio.file.Path.of("../THIRD_PARTY_LICENSES.md"));
+        List<String> rows = listed.substring(listed.indexOf("## Bundled Fonts")).lines().filter(l -> l.startsWith("| **")).toList();
+        String[] names = {"Instrument Serif", "Cormorant Garamond", "Bodoni Moda", "DM Serif Display", "Noto Sans SC", "Zhuque Fangsong", "SlideChunFeng", "Long Cang", "Yozai"};
+        for (String name : names) assertEquals(name, 1, rows.stream().filter(l -> l.startsWith("| **" + name)).count());
+        assertEquals("没有多列", names.length, rows.size());
+        for (String gone : new String[] {"playfair_display/PlayfairDisplay-Regular.ttf", "zhuque_fangsong/ZhuqueFangsong-CJKCommon.ttf", "noto_serif_sc/NotoSerifSC-Medium-CJKCommon.ttf", "lxgw_wenkai/LXGWWenKai-Regular.ttf",
+                "smiley_sans/SmileySans-Oblique.ttf", "slidefont/Slideqiuhong-Regular.ttf", "slidefont/Slidefu-Regular.ttf", "zhi_mang_xing/ZhiMangXing-Regular.ttf", "ma_shan_zheng/MaShanZheng-Regular.ttf", "liu_jian_mao_cao/LiuJianMaoCao-Regular.ttf"}) {
             assertNull("旧字体不再打包", TextRaster.class.getResource("/assets/skychorus/fonts/" + gone));
         }
     }

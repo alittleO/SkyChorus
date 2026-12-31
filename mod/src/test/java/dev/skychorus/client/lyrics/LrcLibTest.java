@@ -7,6 +7,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
+import dev.skychorus.Fixtures;
 import dev.skychorus.common.song.Sha256;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -26,6 +27,8 @@ import org.junit.rules.TemporaryFolder;
 
 /** 用本机上的假服务器代替真的歌词库，不联网。 */
 public class LrcLibTest {
+    static { Fixtures.speak("zh_cn"); }
+
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
     private final List<String> asked = new ArrayList<>(), agents = new ArrayList<>();
     private final Map<String, String> replies = new TreeMap<>();

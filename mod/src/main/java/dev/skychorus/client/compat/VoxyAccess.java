@@ -1,6 +1,7 @@
 package dev.skychorus.client.compat;
 
 import dev.skychorus.client.compat.FarDepth.Kind;
+import dev.skychorus.common.Told;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
@@ -25,13 +26,13 @@ final class VoxyAccess {
         Object system = SoftLink.call(renderSystem, null);
         boolean iris = system != null && (boolean)SoftLink.call(irisActive, system);
         if (irisPipeline == null) {
-            if (iris) return FarDepth.of(Kind.UNAVAILABLE, "Voxy 仍在切换光影管线");
-            return system == null ? FarDepth.of(Kind.NONE, "Voxy 当前没有绘制远景")
-                    : FarDepth.of(Kind.MERGED, "Voxy 已把远景写回场景深度");
+            if (iris) return FarDepth.of(Kind.UNAVAILABLE, Told.say("voxy.switching"));
+            return system == null ? FarDepth.of(Kind.NONE, Told.say("voxy.idle"))
+                    : FarDepth.of(Kind.MERGED, Told.say("voxy.merged"));
         }
         if (shaderPart == null) shaderPart = new ShaderPart();
         if (iris && (boolean)SoftLink.call(skipped, null)) {
-            return FarDepth.of(Kind.UNAVAILABLE, "Voxy 本帧跳过绘制，不使用旧深度");
+            return FarDepth.of(Kind.UNAVAILABLE, Told.say("voxy.skipped"));
         }
         return shaderPart.far(irisPipeline, system != null, iris,
                 iris ? (int)SoftLink.call(occlusionDepth, system) : 0);
@@ -40,15 +41,15 @@ final class VoxyAccess {
     /** 只有不透明深度参与裁切。半透明和 Sable 的编号用于诊断，不能代替不透明纹理。 */
     static FarDepth separate(int opaque, int translucent, int sable, int width, int height, float clear,
             float x, float y, float sceneX, float sceneY) {
-        String ids = "fb=" + opaque + "，fbTranslucent=" + translucent + "，Sable=" + sable;
+        String ids = Told.say("voxy.ids", opaque, translucent, sable);
         if (opaque <= 0 || width <= 0 || height <= 0 || opaque == translucent) {
-            return FarDepth.of(Kind.UNAVAILABLE, "Voxy 不透明深度尚未就绪，" + ids);
+            return FarDepth.of(Kind.UNAVAILABLE, Told.say("voxy.unready", ids));
         }
         if (sable != 0 && sable != translucent) {
-            return FarDepth.of(Kind.UNAVAILABLE, "Voxy 两处读取的管线不一致，" + ids);
+            return FarDepth.of(Kind.UNAVAILABLE, Told.say("voxy.differ", ids));
         }
-        var source = new DepthSource(opaque, width, height, clear, 1, 1, "Voxy 不透明深度，" + ids);
-        return new FarDepth(Kind.SEPARATE, source, x, y, sceneX, sceneY, "近景与远景分开存放");
+        var source = new DepthSource(opaque, width, height, clear, 1, 1, Told.say("voxy.opaque", ids));
+        return new FarDepth(Kind.SEPARATE, source, x, y, sceneX, sceneY, Told.say("voxy.apart"));
     }
 
     private static final class ShaderPart {
@@ -72,25 +73,25 @@ final class VoxyAccess {
         FarDepth far(Object irisPipeline, boolean rendering, boolean iris, int occlusion) throws ReflectiveOperationException {
             Object settings = holder.isInstance(irisPipeline) ? SoftLink.call(data, irisPipeline) : null;
             if (rendering && iris != (settings != null)) {
-                return FarDepth.of(Kind.UNAVAILABLE, "Voxy 与 Iris 的当前管线尚未同步");
+                return FarDepth.of(Kind.UNAVAILABLE, Told.say("voxy.iris"));
             }
             // 光影包没有 Voxy 入口时，Voxy 退回普通管线，颜色和深度都写进场景。
             if (settings == null) {
-                return rendering ? FarDepth.of(Kind.MERGED, "光影包没有 Voxy 入口，远景写回场景深度")
-                        : FarDepth.of(Kind.NONE, "Voxy 当前没有绘制远景");
+                return rendering ? FarDepth.of(Kind.MERGED, Told.say("voxy.pack"))
+                        : FarDepth.of(Kind.NONE, Told.say("voxy.idle"));
             }
             float[] ratio = (float[])scale.get(settings);
             float x = ratio == null ? 1 : ratio[0], y = ratio == null ? 1 : ratio[1];
             boolean scaled = sceneScaled.getBoolean(settings);
             float sceneX = scaled ? x : 1, sceneY = scaled ? y : 1;
             // 光影自己的降分辨率比例写在 Voxy 入口里，远景关闭时近景仍要用它换算。
-            if (!rendering) return new FarDepth(Kind.NONE, null, x, y, sceneX, sceneY, "Voxy 当前没有绘制远景");
+            if (!rendering) return new FarDepth(Kind.NONE, null, x, y, sceneX, sceneY, Told.say("voxy.idle"));
             if (merged.getBoolean(settings)) {
-                return new FarDepth(Kind.MERGED, null, x, y, sceneX, sceneY, "光影包把远景并入场景深度");
+                return new FarDepth(Kind.MERGED, null, x, y, sceneX, sceneY, Told.say("voxy.joined"));
             }
             Object current = pipeline.get(settings);
             Object opaque = current == null ? null : SoftLink.call(depth, buffer.get(current));
-            if (opaque == null) return FarDepth.of(Kind.UNAVAILABLE, "Voxy 的光影管线尚未就绪");
+            if (opaque == null) return FarDepth.of(Kind.UNAVAILABLE, Told.say("voxy.pipeline"));
             Object glass = SoftLink.call(depth, translucent.get(current));
             return separate(id.getInt(opaque), glass == null ? 0 : id.getInt(glass), occlusion,
                     (int)SoftLink.call(width, opaque), (int)SoftLink.call(height, opaque),

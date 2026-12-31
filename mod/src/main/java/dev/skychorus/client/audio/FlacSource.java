@@ -1,5 +1,6 @@
 package dev.skychorus.client.audio;
 
+import dev.skychorus.common.Told;
 import dev.skychorus.common.song.AudioProbe;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -63,7 +64,7 @@ final class FlacSource implements PcmSource {
             if (end > 10 && file.get(0) == 'I' && file.get(1) == 'D' && file.get(2) == '3') {
                 at = 10 + ((file.get(6) & 127) << 21 | (file.get(7) & 127) << 14 | (file.get(8) & 127) << 7 | file.get(9) & 127);
             }
-            if (file.getInt(at) != 0x664C6143) throw new IllegalArgumentException("不是 FLAC");
+            if (file.getInt(at) != 0x664C6143) throw Told.bad("audio.flac.not");
             at += 4;
             for (boolean last = false; !last; ) {
                 int head = file.getInt(at), size = head & 0xFFFFFF, type = head >>> 24 & 127;
@@ -88,8 +89,8 @@ final class FlacSource implements PcmSource {
                 }
                 at += size;
             }
-            if (rate <= 0 || block <= 0) throw new IllegalArgumentException("FLAC 缺少基本信息");
-            if (width > 24) throw new IllegalArgumentException(AudioProbe.tooDeep(width));
+            if (rate <= 0 || block <= 0) throw Told.bad("audio.flac.header");
+            if (width > 24) throw Told.bad(AudioProbe.tooDeep(width));
             audio = at;
             fixedBlock = block;
             sampleRate = rate;
@@ -97,12 +98,12 @@ final class FlacSource implements PcmSource {
             bits = width;
             points = seek;
             for (int i = 0; i < ch; i++) samples[i] = new int[65536];
-            if (confirmed(audio, end) == null) throw new IllegalArgumentException("FLAC 里没有完好的音频");
+            if (confirmed(audio, end) == null) throw Told.bad("audio.flac.empty");
             total = length > 0 ? length : measure();
             seek(0);
         } catch (IndexOutOfBoundsException e) {
             close();
-            throw new IllegalArgumentException("FLAC 文件不完整");
+            throw Told.bad("audio.flac.cut");
         } catch (RuntimeException e) {
             close();
             throw e;
@@ -117,10 +118,10 @@ final class FlacSource implements PcmSource {
             for (Head h = confirmed(from, end); h != null; h = confirmed(h.at + 1, end)) last = h;
             if (last != null) return last.sample + last.block;
         }
-        throw new IllegalArgumentException("FLAC 里没有完好的音频");
+        throw Told.bad("audio.flac.empty");
     }
 
-    @Override public String codec() { return "FLAC " + bits + " 位"; }
+    @Override public String codec() { return Told.say("audio.flac", bits); }
     @Override public int channels() { return channels; }
     @Override public String layout() { return Downmix.usual(channels); }
     @Override public int sampleRate() { return sampleRate; }

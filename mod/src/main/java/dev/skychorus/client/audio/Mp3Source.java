@@ -1,6 +1,7 @@
 package dev.skychorus.client.audio;
 
 import dev.skychorus.client.audio.Mp3Decoder.Header;
+import dev.skychorus.common.Told;
 import java.util.Arrays;
 
 /**
@@ -29,7 +30,7 @@ final class Mp3Source implements PcmSource {
         int at = skipTags(0);
         while (at < data.length - 4 && !startsStream(at)) at++;
         first = Header.read(data, at);
-        if (first == null || !startsStream(at)) throw new IllegalArgumentException("没有找到 MP3 音频帧");
+        if (first == null || !startsStream(at)) throw Told.bad("audio.mp3.empty");
         channels = first.channels();
         samples = first.samples();
 
@@ -57,10 +58,10 @@ final class Mp3Source implements PcmSource {
             table[n++] = at;
             at += h.bytes();
         }
-        if (n == 0) throw new IllegalArgumentException("MP3 里没有完整的音频帧");
+        if (n == 0) throw Told.bad("audio.mp3.cut");
         offsets = Arrays.copyOf(table, n);
         count = n;
-        codec = "MP3 " + (mixed ? "可变码率" : Header.read(data, table[0]).kbps() + " kbit/s");
+        codec = "MP3 " + (mixed ? Told.say("audio.mp3.vbr") : Header.read(data, table[0]).kbps() + " kbit/s");
         lead = Math.min(delay, (long)n * samples);
         total = Math.max(0, (long)n * samples - lead - padding);
         seek(0);

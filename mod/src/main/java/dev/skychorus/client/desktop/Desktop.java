@@ -7,6 +7,7 @@ import dev.skychorus.client.audio.Track;
 import dev.skychorus.client.config.Config;
 import dev.skychorus.client.sky.Cover;
 import dev.skychorus.client.sky.Palette;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.song.Song;
 import dev.skychorus.common.song.Tags;
 import dev.skychorus.common.timeline.Lyrics;
@@ -65,7 +66,7 @@ public final class Desktop implements Playing {
 
     /** 这台电脑上能不能用。能用时为 null，不能时说明原因。 */
     public static String unsupported() {
-        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows") ? null : "跟随电脑播放器要靠 Windows 的系统媒体会话，这个系统上暂时用不了";
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows") ? null : Told.say("follow.windows");
     }
 
     /** 每个客户端刻调用。inWorld 为假时停止读取。 */
@@ -117,7 +118,7 @@ public final class Desktop implements Playing {
 
     private void begin() {
         String name = now.artist().isEmpty() ? now.title() : now.title() + " - " + now.artist();
-        track = Track.outside(new Song(name, null, null, null, null, null), new Tags(now.title(), now.artist(), now.album(), null, null), Lyrics.NONE, "没有歌词", Math.round(now.durationMs()));
+        track = Track.outside(new Song(name, null, null, null, null, null), new Tags(now.title(), now.artist(), now.album(), null, null), Lyrics.NONE, Told.say("inbox.words"), Math.round(now.durationMs()));
         // 同一首消失一会儿又回来时，封面还是手上那一张，要再给它穿上。
         dressed = null;
         started.accept(track);
@@ -194,15 +195,14 @@ public final class Desktop implements Playing {
 
     public List<String> describe() {
         List<String> out = new ArrayList<>();
-        if (!on()) out.add("没有在跟随电脑播放器，用 /skychorus desktop on 打开");
-        else if (trouble() != null) out.add("跟不上，" + trouble());
-        else if (track == null) out.add(ready() ? "正在等电脑上的播放器开始放歌" : "正在看电脑上有哪些播放器");
+        if (!on()) out.add(Told.say("follow.off"));
+        else if (trouble() != null) out.add(Told.say("follow.lost", trouble()));
+        else if (track == null) out.add(ready() ? Told.say("follow.waiting") : Told.say("follow.looking"));
         else {
-            out.add("正在跟随 %s：%s，%s%s%s".formatted(player(), track.name(), SongPlayer.time(positionMs()),
-                    track.durationMs() > 0 ? " / " + SongPlayer.time(track.durationMs()) : "", paused() ? "，已暂停" : ""));
-            out.add("%s，微调 %+d ms，%s，%d 句歌词".formatted(clock.guessed() ? "这个播放器不报进度，时间是从切歌数起的" : "进度由播放器报告", offset(), track.origin(), track.lyrics().lines().size()));
+            out.add(Told.say("follow.now", player(), track.name(), SongPlayer.time(positionMs()), track.durationMs() > 0 ? " / " + SongPlayer.time(track.durationMs()) : "", paused() ? Told.say("status.paused") : ""));
+            out.add(Told.say("follow.detail", clock.guessed() ? Told.say("follow.guessed") : Told.say("follow.reported"), "%+d".formatted(offset()), track.origin(), track.lyrics().lines().size()));
         }
-        if (on() && !players().isEmpty()) out.add("看得到的播放器：" + String.join("、", players().stream().map(p -> p.name + "（" + p.app + "）").toList()));
+        if (on() && !players().isEmpty()) out.add(Told.say("follow.players", String.join(Told.say("comma"), players().stream().map(p -> Told.say("follow.player", p.name, p.app)).toList())));
         return out;
     }
 
@@ -265,14 +265,16 @@ public final class Desktop implements Playing {
 
         private MediaState look(List<MediaState> all) { return Players.pick(all, config.desktopPlayer.get(), picked == null ? null : picked.app()); }
 
+        private static List<MediaState> read(MediaSource source) throws IOException { return source.read().stream().map(Players::tidy).toList(); }
+
         private void poll(MediaSource source) throws IOException, InterruptedException {
-            List<MediaState> all = source.read();
+            List<MediaState> all = read(source);
             MediaState next = look(all);
             if (next != null && !next.named()) next = null;
             if (next != null && (picked == null || !next.key().equals(picked.key()))) {
                 // 歌名、歌手和专辑常常不是同时换好的，等两次读到一样的才算。
                 Thread.sleep(SETTLE_MS);
-                all = source.read();
+                all = read(source);
                 MediaState again = look(all);
                 if (again == null || !again.key().equals(next.key())) return;
                 next = again;

@@ -6,6 +6,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import dev.skychorus.Fixtures;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,6 +20,8 @@ import org.junit.function.ThrowingRunnable;
 import org.junit.rules.TemporaryFolder;
 
 public class WebTest {
+    static { Fixtures.speak("zh_cn"); }
+
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
     private final Web web = new Web(a -> true);
     private FakeSite site;

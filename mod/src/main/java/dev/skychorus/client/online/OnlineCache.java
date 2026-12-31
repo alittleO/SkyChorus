@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 import com.google.gson.reflect.TypeToken;
 import dev.skychorus.SkyChorus;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.online.OnlineLink.Site;
 import dev.skychorus.common.song.Sha256;
 import dev.skychorus.common.song.Song;
@@ -42,7 +43,7 @@ public final class OnlineCache {
     Path home(OnlineSong song) {
         String id = song.site() == Site.DIRECT ? Sha256.of(song.link().getBytes(java.nio.charset.StandardCharsets.UTF_8)).substring(0, 24) : song.id().replace('/', '-');
         // 编号来自平台的回复，不能让它指到别处去。
-        if (!id.matches("[0-9A-Za-z_-]{1,64}")) throw new IllegalArgumentException("编号不对");
+        if (!id.matches("[0-9A-Za-z_-]{1,64}")) throw Told.bad("fetch.id");
         return root.resolve(song.site().name().toLowerCase(Locale.ROOT)).resolve(id);
     }
 
@@ -144,7 +145,7 @@ public final class OnlineCache {
             out.append(at >= 0 ? "、、：＊？＂＜＞｜".charAt(at) : c < 32 ? ' ' : c);
         }
         String s = out.toString().strip().replaceFirst("[. ]+$", "");
-        return s.isEmpty() ? "歌" : s.length() > 120 ? s.substring(0, 120).strip() : s;
+        return s.isEmpty() ? "song" : s.length() > 120 ? s.substring(0, 120).strip() : s;
     }
 
     /**

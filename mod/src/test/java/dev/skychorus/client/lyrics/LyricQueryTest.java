@@ -56,6 +56,18 @@ public class LyricQueryTest {
         assertFalse(q.same("晚风", "丙丁"));
     }
 
+    /** 没有会员时播放器只放一分钟，也只报一分钟。 */
+    @Test
+    public void aOneMinuteSampleIsRecognised() {
+        var q = new LyricQuery("晚风", "甲", "海边", 60);
+        assertTrue(q.sampled());
+        assertFalse(q.accepts(match("晚风", "甲", 228, false)));
+        assertTrue("改看歌名和歌手", q.untimed().accepts(match("晚风", "甲", 228, false)));
+        assertFalse(q.untimed().accepts(match("晚风", "丙丁", 228, false)));
+        assertTrue("原版排在现场版前面", q.untimed().score(match("晚风", "甲", 228, false)) > q.untimed().score(match("晚风 (Live)", "甲", 240, false)));
+        for (double s : new double[] {0, 30, 45, 63, 200}) assertFalse(new LyricQuery("晚风", "甲", "", s).sampled());
+    }
+
     @Test
     public void onlyTheSameRecordingIsAccepted() {
         var q = new LyricQuery("晚风 (Live)", "甲/乙", "", 200);

@@ -1,5 +1,6 @@
 package dev.skychorus.common.protocol;
 
+import dev.skychorus.common.Told;
 import dev.skychorus.common.song.Sha256;
 import dev.skychorus.common.station.Part;
 import java.io.IOException;
@@ -49,7 +50,7 @@ final class ChunkReceiver implements AutoCloseable {
         out.close();
         if (!complete() || !Sha256.hex(digest).equals(part.hash())) {
             Files.deleteIfExists(partial);
-            throw new IOException("收到的内容和摘要对不上");
+            throw Told.io("send.digest");
         }
         Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING);
     }

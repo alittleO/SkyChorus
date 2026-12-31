@@ -2,6 +2,7 @@ package dev.skychorus.client.audio;
 
 import static org.lwjgl.stb.STBVorbis.*;
 
+import dev.skychorus.common.Told;
 import dev.skychorus.common.song.AudioProbe;
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
@@ -24,11 +25,11 @@ final class OggSource implements PcmSource {
             var error = stack.mallocInt(1);
             handle = stb_vorbis_open_memory(file, error, null);
             if (handle == 0) {
-                throw new IllegalArgumentException("不是可用的 Ogg Vorbis（错误 " + error.get(0) + "）");
+                throw Told.bad("audio.ogg.bad", error.get(0));
             }
             var info = stb_vorbis_get_info(handle, STBVorbisInfo.malloc(stack));
             channels = info.channels();
-            if (channels > AudioProbe.MOST_VORBIS) throw new IllegalArgumentException(AudioProbe.tooMany(channels));
+            if (channels > AudioProbe.MOST_VORBIS) throw Told.bad(AudioProbe.tooMany(channels));
             sampleRate = info.sample_rate();
             frames = Integer.toUnsignedLong(stb_vorbis_stream_length_in_samples(handle));
             buffer = MemoryUtil.memAllocFloat(4096 * channels);

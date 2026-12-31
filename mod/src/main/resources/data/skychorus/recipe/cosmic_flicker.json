@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "AEA",
+    "SWS",
+    "AEA"
+  ],
+  "key": {
+    "A": {
+      "item": "minecraft:amethyst_shard"
+    },
+    "E": {
+      "item": "minecraft:ender_eye"
+    },
+    "S": {
+      "item": "minecraft:echo_shard"
+    },
+    "W": {
+      "item": "skychorus:sky_walkman"
+    }
+  },
+  "result": {
+    "id": "skychorus:cosmic_flicker",
+    "count": 1
+  }
+}

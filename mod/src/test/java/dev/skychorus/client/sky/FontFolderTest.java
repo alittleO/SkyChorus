@@ -5,6 +5,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import dev.skychorus.Fixtures;
 import dev.skychorus.client.config.Config.Font;
 import dev.skychorus.client.sky.TextRaster.Style;
 import java.io.IOException;
@@ -18,6 +19,8 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 public class FontFolderTest {
+    static { Fixtures.speak("zh_cn"); }
+
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
     private Path outside, home;
     private FontFolder fonts;
@@ -67,7 +70,7 @@ public class FontFolderTest {
 
     @Test
     public void fontsWithoutChineseAreRecognised() throws IOException {
-        assertTrue(fonts.han(fonts.add(font("a.ttf", "smiley_sans/SmileySans-Oblique.ttf"))));
+        assertTrue(fonts.han(fonts.add(font("a.ttf", "long_cang/LongCang-Regular.ttf"))));
         assertTrue("只有字母，当英文字体用", !fonts.han(fonts.add(font("b.ttf", "instrument_serif/InstrumentSerif-Regular.ttf"))));
         assertTrue("裁剪过，没有“的”", FontFolder.han(having("天际回响晚风星河轻声唱abc")));
         assertTrue("英文字体里偶尔有几个汉字", !FontFolder.han(having("abcXYZ一二三")));

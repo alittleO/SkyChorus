@@ -1,5 +1,6 @@
 package dev.skychorus.common.song;
 
+import dev.skychorus.common.Told;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -31,7 +32,7 @@ public record Mp4(String codec, byte[] config, int channels, int sampleRate, lon
         try {
             return new Reader().read(in);
         } catch (IndexOutOfBoundsException | IllegalArgumentException | ArithmeticException | NegativeArraySizeException e) {
-            throw new IOException("M4A 文件不完整");
+            throw Told.io("audio.m4a.cut");
         }
     }
 
@@ -63,7 +64,7 @@ public record Mp4(String codec, byte[] config, int channels, int sampleRate, lon
     }
 
     private static ByteBuffer part(FileChannel in, long at, long size) throws IOException {
-        if (size < 0 || size > LIMIT) throw new IOException("M4A 的索引过大");
+        if (size < 0 || size > LIMIT) throw Told.io("audio.m4a.index");
         ByteBuffer b = ByteBuffer.allocate((int)size);
         while (b.hasRemaining() && in.read(b, at + b.position()) >= 0) { }
         return b.flip();
@@ -106,8 +107,8 @@ public record Mp4(String codec, byte[] config, int channels, int sampleRate, lon
                 else if (type == type("moof") && codec != null) fragment(part(in, from, length), from - 8);
                 return true;
             });
-            if (codec == null) throw new IOException("M4A 里没有声音");
-            if (count == 0) throw new IOException("M4A 文件不完整");
+            if (codec == null) throw Told.io("audio.m4a.empty");
+            if (count == 0) throw Told.io("audio.m4a.cut");
             long all = (long)count * packet, long0 = Math.max(0, lead);
             // 时间表里最后一个包常常写得短一些，多出来的是填充。
             long told = scale > 0 && ticks > 0 ? Math.round(ticks * (double)rate / scale) : all;
@@ -131,7 +132,7 @@ public record Mp4(String codec, byte[] config, int channels, int sampleRate, lon
                 if (other == null) other = known;
             }
             if (codec == null) {
-                throw new IOException(other == null ? "M4A 里没有声音" : "M4A 里的声音是 " + other + "，还放不了。目前支持 AAC 和 ALAC");
+                throw other == null ? Told.io("audio.m4a.empty") : Told.io("audio.m4a.other", other);
             }
             ByteBuffer tkhd = box(trak, "tkhd"), mdhd = box(mdia, "mdhd"), mvhd = box(moov, "mvhd");
             track = tkhd.getInt(tkhd.get(0) == 1 ? 20 : 12);
@@ -166,7 +167,7 @@ public record Mp4(String codec, byte[] config, int channels, int sampleRate, lon
                 packet = c.getInt(4);
                 channels = c.get(13);
                 rate = c.getInt(24);
-                if (packet < 1 || packet > 1 << 16) throw new IOException("M4A 文件不完整");
+                if (packet < 1 || packet > 1 << 16) throw Told.io("audio.m4a.cut");
                 codec = "alac";
                 return name;
             }
@@ -409,15 +410,15 @@ public record Mp4(String codec, byte[] config, int channels, int sampleRate, lon
                 object = object(b);
             }
             // 主流的是 LC。Main 和 LTP 只要没用到自己的预测工具，解法一样。
-            if (object != 2 && object != 1 && object != 4) throw new IOException("这种 AAC 还放不了，目前支持 AAC-LC");
-            if (b.flag()) throw new IOException("这种 AAC 还放不了，每个包是 960 帧的");
+            if (object != 2 && object != 1 && object != 4) throw Told.io("audio.aac.kind");
+            if (b.flag()) throw Told.io("audio.aac.960");
             if (b.flag()) b.skip(14);
             b.skip(1);
             Elements elements = setup == 0 ? Elements.read(b) : null;
             // 兼容老解码器的写法，把高频重建写在末尾。
             if (full == rate && b.left() >= 16 && b.read(11) == 0x2B7 && object(b) == 5 && b.flag()) full = rate(b);
             var out = new Aac(object, rate, full, setup, elements);
-            if (rate <= 0 || out.channels() < 1) throw new IOException("AAC 的参数不对");
+            if (rate <= 0 || out.channels() < 1) throw Told.io("audio.aac.wrong");
             return out;
         }
 
@@ -433,8 +434,8 @@ public record Mp4(String codec, byte[] config, int channels, int sampleRate, lon
 
         /** ADTS 每一帧的七字节开头，换成同样的参数。 */
         public static Aac adts(int object, int rateIndex, int setup) throws IOException {
-            if (object != 2 && object != 1 && object != 4) throw new IOException("这种 AAC 还放不了，目前支持 AAC-LC");
-            if (rateIndex >= RATES.length) throw new IOException("AAC 的参数不对");
+            if (object != 2 && object != 1 && object != 4) throw Told.io("audio.aac.kind");
+            if (rateIndex >= RATES.length) throw Told.io("audio.aac.wrong");
             return new Aac(object, RATES[rateIndex], RATES[rateIndex], setup, null);
         }
     }

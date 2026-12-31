@@ -1,5 +1,6 @@
 package dev.skychorus.common.song;
 
+import dev.skychorus.common.Told;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -7,6 +8,7 @@ import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import net.minecraft.network.chat.Component;
 
 /**
  * 只看文件内容，认出录音的真实格式和时长，不相信扩展名，也不解码。
@@ -16,7 +18,7 @@ import java.nio.file.Path;
  */
 public record AudioProbe(String type, String codec, long durationMs, int sampleRate, int channels) {
     /** 能放的格式，给提示用。 */
-    public static final String KNOWN = "FLAC、ALAC、WAV、Ogg Vorbis、Opus、MP3 和 AAC";
+    public static Component known() { return Told.tr("audio.known"); }
     private static final long MAX_MP3 = 256L << 20;
     private static final int[] RATES = {44100, 48000, 32000};
     private static final int[] BITS_V1 = {0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320};
@@ -24,10 +26,10 @@ public record AudioProbe(String type, String codec, long durationMs, int sampleR
 
     /** stb_vorbis 把低音声道分开编码的文件解成噪声，5.1 起都是这种，只能不放。 */
     public static final int MOST_VORBIS = 5;
-    public static String tooMany(int channels) { return channels + " 声道的 Ogg Vorbis 还放不了，转成 FLAC 或 Opus 就能放"; }
+    public static Component tooMany(int channels) { return Told.tr("audio.ogg.channels", channels); }
 
     /** 整数位深超过 24 位的 FLAC 放不了时怎样说。 */
-    public static String tooDeep(int bits) { return bits + " 位的 FLAC 还放不了，目前最高 24 位。转成 24 位 FLAC 或 32 位 WAV 就能放"; }
+    public static Component tooDeep(int bits) { return Told.tr("audio.flac.bits", bits); }
 
     /**
      * 认出格式。认不出的当作 mp3，由读它的人去判断。
@@ -47,7 +49,7 @@ public record AudioProbe(String type, String codec, long durationMs, int sampleR
             String name = new String(magic, StandardCharsets.ISO_8859_1);
             if (name.startsWith("\001vorbis")) return "ogg";
             if (name.equals("OpusHead")) return "opus";
-            throw new IOException("Ogg 里不是 Vorbis 也不是 Opus，放不了");
+            throw Told.io("audio.ogg.other");
         }
         if (kind == 0x52494646 && head.getInt(8) == 0x57415645) return "wav";
         if (head.getInt(4) == 0x66747970) return "m4a";
@@ -72,14 +74,14 @@ public record AudioProbe(String type, String codec, long durationMs, int sampleR
                 default -> mp3(file);
             }).checked();
         } catch (IndexOutOfBoundsException | java.nio.BufferUnderflowException e) {
-            throw new IOException("录音文件不完整");
+            throw Told.io("audio.cut");
         }
     }
 
     private AudioProbe checked() throws IOException {
-        if (channels < 1 || channels > 8) throw new IOException("最多支持八个声道，这是 " + channels + " 声道");
-        if (sampleRate < 7_000 || sampleRate > 384_000) throw new IOException("采样率不对，" + sampleRate + " Hz");
-        if (durationMs <= 0) throw new IOException("录音里没有写明时长");
+        if (channels < 1 || channels > 8) throw Told.io("audio.channels", channels);
+        if (sampleRate < 7_000 || sampleRate > 384_000) throw Told.io("audio.rate", sampleRate);
+        if (durationMs <= 0) throw Told.io("audio.length");
         return this;
     }
 
@@ -99,17 +101,17 @@ public record AudioProbe(String type, String codec, long durationMs, int sampleR
 
     private static AudioProbe flac(FileChannel in, long at) throws IOException {
         ByteBuffer b = part(in, at, 42);
-        if ((b.get(4) & 127) != 0) throw new IOException("FLAC 开头缺少流信息");
+        if ((b.get(4) & 127) != 0) throw Told.io("audio.flac.info");
         long packed = b.getLong(18);
         int rate = (int)(packed >>> 44), channels = (int)(packed >>> 41 & 7) + 1;
         long samples = packed & 0xFFFFFFFFFL;
         int bits = (int)(packed >>> 36 & 31) + 1;
-        if (bits > 24) throw new IOException(tooDeep(bits));
+        if (bits > 24) throw Told.io(tooDeep(bits));
         return new AudioProbe("flac", "FLAC", rate == 0 ? 0 : samples * 1000 / rate, rate, channels);
     }
 
     private static AudioProbe wav(FileChannel in) throws IOException {
-        if (part(in, 8, 4).getInt(0) != 0x57415645) throw new IOException("不是 WAV 录音");
+        if (part(in, 8, 4).getInt(0) != 0x57415645) throw Told.io("audio.wav.not");
         int rate = 0, channels = 0, align = 0;
         for (long at = 12; at + 8 <= in.size(); ) {
             ByteBuffer head = part(in, at, 8);
@@ -119,25 +121,25 @@ public record AudioProbe(String type, String codec, long durationMs, int sampleR
                 ByteBuffer f = part(in, at + 8, 26).order(ByteOrder.LITTLE_ENDIAN);
                 int tag = Short.toUnsignedInt(f.getShort(0));
                 if (tag == 0xFFFE && f.limit() >= 26) tag = Short.toUnsignedInt(f.getShort(24));
-                if (tag != 1 && tag != 3) throw new IOException("这种压缩的 WAV 放不了");
+                if (tag != 1 && tag != 3) throw Told.io("audio.wav.packed");
                 channels = f.getShort(2);
                 rate = f.getInt(4);
                 align = Short.toUnsignedInt(f.getShort(12));
             } else if (id == 0x64617461) {
-                if (align == 0 || rate <= 0) throw new IOException("WAV 缺少格式说明");
+                if (align == 0 || rate <= 0) throw Told.io("audio.wav.format");
                 // 有的文件头没写对长度，以实际大小为准。
                 return new AudioProbe("wav", "WAV", Math.min(size, in.size() - at - 8) / align * 1000 / rate, rate, channels);
             }
             at += 8 + size + (size & 1);
         }
-        throw new IOException("WAV 里没有声音");
+        throw Told.io("audio.wav.empty");
     }
 
     private static AudioProbe ogg(FileChannel in) throws IOException {
         ByteBuffer b = part(in, 0, 128).order(ByteOrder.LITTLE_ENDIAN);
         int body = 27 + (b.get(26) & 255), serial = b.getInt(14);
         int channels = b.get(body + 11), rate = b.getInt(body + 12);
-        if (channels > MOST_VORBIS) throw new IOException(tooMany(channels));
+        if (channels > MOST_VORBIS) throw Told.io(tooMany(channels));
         return new AudioProbe("ogg", "Vorbis", rate <= 0 ? 0 : last(in, serial) * 1000 / rate, rate, channels);
     }
 
@@ -150,7 +152,7 @@ public record AudioProbe(String type, String codec, long durationMs, int sampleR
             if (end.getInt(i) != 0x5367674F || end.getInt(i + 14) != serial || end.getLong(i + 6) < 0) continue;
             return end.getLong(i + 6);
         }
-        throw new IOException("Ogg 文件不完整");
+        throw Told.io("audio.ogg.cut");
     }
 
     private static AudioProbe opus(FileChannel in) throws IOException {
@@ -222,7 +224,7 @@ public record AudioProbe(String type, String codec, long durationMs, int sampleR
 
     /** 数一遍全部帧。可变码率也准，文件头写什么都不影响。 */
     private static AudioProbe mp3(Path file) throws IOException {
-        if (Files.size(file) > MAX_MP3) throw new IOException("MP3 太大了");
+        if (Files.size(file) > MAX_MP3) throw Told.io("audio.mp3.big");
         byte[] d = Files.readAllBytes(file);
         int at = d.length > 10 && d[0] == 'I' && d[1] == 'D' && d[2] == '3' ? 10 + sync(ByteBuffer.wrap(d).getInt(6)) : 0;
         int rate = 0, channels = 0, run = 0;
@@ -245,7 +247,7 @@ public record AudioProbe(String type, String codec, long durationMs, int sampleR
             run++;
             at += size;
         }
-        if (run < 3) throw new IOException("不是能放的录音，目前支持 " + KNOWN);
+        if (run < 3) throw Told.io("audio.unknown", known());
         return new AudioProbe("mp3", "MP3", samples * 1000 / rate, rate, channels);
     }
 

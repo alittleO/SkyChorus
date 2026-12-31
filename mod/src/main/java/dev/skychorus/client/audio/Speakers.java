@@ -3,6 +3,7 @@ package dev.skychorus.client.audio;
 import dev.skychorus.client.audio.SoundField.Ear;
 import dev.skychorus.client.audio.SoundField.Source;
 import dev.skychorus.client.config.Config;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.station.Broadcast;
 import dev.skychorus.common.station.SpeakerBook.Snapshot;
 import dev.skychorus.common.station.Target;
@@ -52,7 +53,7 @@ public final class Speakers {
     public void onAir(Broadcast broadcast) { onAir = broadcast; }
 
     public Speaker add(Level level, Vec3 at) {
-        if (temporary.size() >= MAX) throw new IllegalArgumentException("最多摆 " + MAX + " 个");
+        if (temporary.size() >= MAX) throw Told.bad("speaker.most", MAX);
         var speaker = new Speaker(nextId++, level.dimension(), at, 0);
         temporary.add(speaker);
         return speaker;

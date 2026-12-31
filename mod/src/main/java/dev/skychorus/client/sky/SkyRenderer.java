@@ -13,8 +13,8 @@ import dev.skychorus.client.config.Setting;
 import dev.skychorus.client.sky.DemoState.Mode;
 import dev.skychorus.client.sky.SkyMesh.View;
 import dev.skychorus.client.sky.TextRaster.Style;
+import dev.skychorus.common.Told;
 import dev.skychorus.common.station.Aim;
-import dev.skychorus.common.timeline.DemoTimeline;
 import dev.skychorus.common.timeline.DemoTimeline.Demo;
 import dev.skychorus.common.timeline.Scene;
 import dev.skychorus.common.timeline.SongTimeline;
@@ -68,7 +68,8 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
 
     private RenderTarget frameTarget;
     private boolean done;
-    private SkyRoute route = SkyRoute.hidden("还没有绘制过");
+    /** 还没画过时为 null。这时语言文件可能还没读进来，说明要等到有人问时再取。 */
+    private SkyRoute route;
     private long heldSince;
     private boolean noticed;
 
@@ -88,7 +89,7 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
 
     private Consumer<String> inspection;
     private int inspectionWait, offscreen;
-    private String lastSkip = "无";
+    private String lastSkip;
 
     public SkyRenderer(Playing songs, Config config) {
         this.songs = songs;
@@ -109,7 +110,7 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
         return new Style(font, font == Config.Font.CUSTOM ? locate(config.fontCustom) : "", latin, latin == Config.Latin.CUSTOM ? locate(config.latinCustom) : "");
     }
 
-    /** 重新看一遍有哪些字体可以给回响词随机挑：自带的十二款，加上玩家导入的。 */
+    /** 重新看一遍有哪些字体可以给回响词随机挑：自带的四款，加上玩家导入的。 */
     public void refreshFonts() {
         found.clear();
         List<Style> faces = new ArrayList<>();
@@ -167,7 +168,7 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
         guide(null, null);
         shown = null;
         inspection = null;
-        route = SkyRoute.hidden("还没有绘制过");
+        route = null;
     }
 
     /** 每帧走一次，跟上正在放的歌。 */
@@ -229,7 +230,7 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
         done = behindClouds = false;
         beforeClouds = null;
         if (inspection != null && ++inspectionWait > 3) {
-            inspection.accept("主画面没有走到绘制阶段，最近一次跳过：" + lastSkip);
+            inspection.accept(Told.say("sky.skipped", lastSkip == null ? Told.say("device.none") : lastSkip));
             inspection = null;
         }
     }
@@ -252,7 +253,7 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
 
         RenderTarget target = frameTarget;
         route = compat.route(state.mode, new DepthSource(target.getDepthTextureId(),
-                target.width, target.height, 1, 1, 1, "主画面深度，含半透明"));
+                target.width, target.height, 1, 1, 1, Told.say("depth.main")));
         String unseen = skyUnseen(mc.level, event.getCamera());
         if (inspection != null) report(unseen);
         if (idle() || route.kind() == Kind.SUBTITLE) return;
@@ -274,7 +275,7 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
             } catch (RuntimeException e) {
                 SkyChorus.LOG.error("[SkyChorus] 天空层绘制失败，已停用。F3+T 或重新开始演示可重试", e);
                 release();
-                fault = "绘制失败，" + e.getMessage();
+                fault = Told.say("sky.failed", e.getMessage());
                 route = SkyRoute.hold(fault);
             }
         }
@@ -303,11 +304,11 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
             RenderTarget clouds = mc.levelRenderer.getCloudsTarget();
             if (clouds == null) clouds = target;
             painter.draw(mesh, matrix, beforeClouds, null, new DepthSource(clouds.getDepthTextureId(), clouds.width, clouds.height,
-                    1, 1, 1, "画云之后的深度"), daylight, target.getColorTextureId(), target.width, target.height);
+                    1, 1, 1, Told.say("depth.after")), daylight, target.getColorTextureId(), target.width, target.height);
         } catch (RuntimeException e) {
             behindClouds = false;
             SkyChorus.LOG.error("[SkyChorus] 云上的字补画失败", e);
-            fault = "绘制失败，" + e.getMessage();
+            fault = Told.say("sky.failed", e.getMessage());
         }
     }
 
@@ -317,20 +318,20 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
      */
     private String notMainView(Minecraft mc, RenderLevelStageEvent event) {
         RenderTarget target = mc.getMainRenderTarget();
-        if (target != frameTarget) return "主画面被临时替换，属于副视角";
-        if (event.getCamera() != mc.gameRenderer.getMainCamera()) return "不是主相机";
-        if (mc.gameRenderer.isPanoramicMode()) return "正在拍全景截图";
-        if (GL30C.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING) != target.frameBufferId) return "当前没有绑定主画面";
+        if (target != frameTarget) return Told.say("sky.swapped");
+        if (event.getCamera() != mc.gameRenderer.getMainCamera()) return Told.say("sky.camera");
+        if (mc.gameRenderer.isPanoramicMode()) return Told.say("sky.panorama");
+        if (GL30C.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING) != target.frameBufferId) return Told.say("sky.target");
         return null;
     }
 
     /** 与原版不画天空的条件一致，另外排除水下。 */
     private static String skyUnseen(ClientLevel level, Camera camera) {
-        if (level.effects().skyType() == SkyType.NONE) return "这个维度没有天空";
-        if (camera.getFluidInCamera() != FogType.NONE) return "视线在水或其他流体里";
+        if (level.effects().skyType() == SkyType.NONE) return Told.say("sky.dimension");
+        if (camera.getFluidInCamera() != FogType.NONE) return Told.say("sky.fluid");
         if (camera.getEntity() instanceof LivingEntity viewer
                 && (viewer.hasEffect(MobEffects.BLINDNESS) || viewer.hasEffect(MobEffects.DARKNESS))) {
-            return "失明或黑暗效果";
+            return Told.say("sky.blind");
         }
         return null;
     }
@@ -342,7 +343,7 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
             for (String line; (line = reader.readLine()) != null; ) text.append(line).append('\n');
             return text.toString();
         } catch (IOException e) {
-            throw new IllegalStateException("读不到着色器 " + id, e);
+            throw new IllegalStateException(Told.say("sky.shader", id), e);
         }
     }
 
@@ -356,7 +357,7 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
         daylight = SkyLayout.daylight(level.getTimeOfDay(partial));
         glyphs.restyle(style());
         glyphs.measure(widest());
-        (track == null ? DemoTimeline.upcoming(state.demo, state.millis())
+        (track == null ? state.upcoming()
                 : timeline(track).upcoming(Math.round(shownAt), LOOK_AHEAD)).forEach(glyphs::prepare);
         Palette palette = blend.toward(palette(track, level.getTimeOfDay(partial)), System.nanoTime());
         Palette sung = ink.toward(sung(track, level.getTimeOfDay(partial)), System.nanoTime());
@@ -418,8 +419,7 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
         if (noticed || now - heldSince < NOTICE_AFTER) return;
         noticed = true;
         SkyChorus.LOG.warn("[SkyChorus] 天空层暂停：{}", route.note());
-        mc.gui.getChat().addMessage(Component.literal("[SkyChorus] 天空层暂停：" + route.note()
-                + "。想先看词可以用 /skychorus sky mode subtitle"));
+        mc.gui.getChat().addMessage(Component.literal(Told.say("sky.halted", route.note())));
     }
 
     /** 正在唱的那一句，给界面用。没有时为 null。 */
@@ -436,13 +436,10 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
     public void inspect(Consumer<String> out) {
         if (compat == null) compat = new SkyCompat();
         out.accept(compat.describe());
-        String demo = state.demo == Demo.OFF ? "" : "，演示 %s 第 %.1f 秒".formatted(state.demo, state.millis() / 1000.0);
-        out.accept("模式 %s%s，方位 %.1f 仰角 %.1f%s，%s".formatted(state.mode, demo,
-                state.yaw(), state.elevation(), state.anchored ? "" : "（未锁定）", glyphs.describe()));
-        out.accept("字体 %s，英文 %s，色盘 %s%s，星空 %s%s".formatted(config.font.show(), config.latin.show(), config.theme.show(),
-                config.theme.get() == Config.Theme.COVER && (songs.track() == null || songs.track().palette() == null) ? "（没有封面，随昼夜）" : "",
-                config.stars.show(), config.calm.get() ? "，减少动态效果" : ""));
-        out.accept("上一帧路径 %s，%s；已跳过副视角 %d 次，最近 %s".formatted(route.kind(), route.note(), offscreen, lastSkip));
+        String demo = state.demo == Demo.OFF ? "" : Told.say("sky.demo", state.demo, "%.1f".formatted(state.millis() / 1000.0));
+        out.accept(Told.say("sky.mode", state.mode, demo, "%.1f".formatted(state.yaw()), "%.1f".formatted(state.elevation()), state.anchored ? "" : Told.say("sky.loose"), glyphs.describe()));
+        out.accept(Told.say("sky.look", config.font.show(), config.latin.show(), config.theme.show(), config.theme.get() == Config.Theme.COVER && (songs.track() == null || songs.track().palette() == null) ? Told.say("sky.coverless") : "", config.stars.show(), config.calm.get() ? Told.say("sky.calm") : ""));
+        out.accept(route == null ? Told.say("sky.never") : Told.say("sky.last", route.kind(), route.note(), offscreen, lastSkip == null ? "" : Told.say("sky.why", lastSkip)));
         inspection = out;
         inspectionWait = 0;
     }
@@ -450,12 +447,12 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
     private void report(String unseen) {
         Consumer<String> out = inspection;
         inspection = null;
-        out.accept("本帧路径 " + route.kind() + "，" + route.note() + (unseen == null ? "" : "；暂不显示：" + unseen));
+        out.accept(Told.say("sky.route", route.kind(), route.note(), (unseen == null ? "" : Told.say("sky.unseen", unseen))));
         if (route.near() == null) {
-            out.accept("本帧不采样深度");
+            out.accept(Told.say("sky.depthless"));
             return;
         }
-        out.accept("近景 " + DepthProbe.read(route.near()));
-        out.accept(route.far() == null ? "远景 不单独采样" : "远景 " + DepthProbe.read(route.far()));
+        out.accept(Told.say("sky.near", DepthProbe.read(route.near())));
+        out.accept(route.far() == null ? Told.say("sky.joined") : Told.say("sky.far", DepthProbe.read(route.far())));
     }
 }

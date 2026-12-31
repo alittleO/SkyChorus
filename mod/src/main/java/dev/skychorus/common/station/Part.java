@@ -27,7 +27,7 @@ public record Part(String hash, String type, long size) {
 
     /** 存在磁盘上的名字。只由摘要和认得的类型组成，可以放心拼进路径。 */
     public String file() {
-        if (!sane()) throw new IllegalArgumentException("不是一份有效的内容");
+        if (!sane()) throw new IllegalArgumentException("not a valid part");
         return hash + "." + type;
     }
 

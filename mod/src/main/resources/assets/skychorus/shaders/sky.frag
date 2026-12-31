@@ -13,7 +13,7 @@ uniform float daylight;
 // 不为 0 时只画被云盖住的地方
 uniform int overClouds;
 in vec2 uv;
-// 类别、不透明度、暖色、高光到达的横坐标或虚化半径。星尘的后两项是面片与芯子之比、星芒的强弱，竖条的是有多高、亮光跑到几成高
+// 类别、不透明度、暖色、高光到达的横坐标或虚化半径。星尘的后两项是面片与芯子之比、星芒的强弱（竖条尾巴上的碎点另加 2），竖条的是有多高、亮光跑到几成高
 flat in vec4 info;
 flat in vec3 tint;
 // 换句时旧句从下往上化掉，0 是已经化掉的地方。其他东西一直是 1
@@ -89,12 +89,12 @@ void main() {
 
     // 星点、文字、软晕、竖条、星尘和微光共用上面的裁切。输出预乘透明度，保留背景。
     if (info.x > 4.5) {
-        // 字顶的一根竖条。uv 以底部的半宽为单位，原点在最下面，两端是圆的。
-        // 底部最宽最白，往上渐渐收细、渐渐淡成主题色，整根连着不断开。边缘只留抗锯齿的一个像素，外面只有很窄很淡的一线光。
+        // 字顶的一小根竖条。uv 以底部的半宽为单位，原点在最下面，两端是圆的。尾巴上的碎点另外画。
+        // 底部最宽最白，往上稍稍收细、带上主题色。边缘只留抗锯齿的一个像素，外面只有很窄很淡的一线光。
         float px = fwidth(uv.x), soft = 0.5 * px, up = clamp(uv.y / max(info.z, 0.01), 0.0, 1.0);
         float wide = max(mix(1.0, 0.76, up), 0.6 * px), r = length(uv - vec2(0.0, up * info.z)) - wide;
         float core = 1.0 - smoothstep(-soft, soft, r), shine = exp(-9.0 * (up - info.w) * (up - info.w));
-        float level = min(1.0, mix(1.0, 0.32, up) + 0.45 * shine), white = clamp(1.0 - 1.25 * up + 0.6 * shine, 0.0, 1.0);
+        float level = min(1.0, mix(1.0, 0.74, up) + 0.45 * shine), white = clamp(1.0 - 0.6 * up + 0.6 * shine, 0.0, 1.0);
         float rim = exp(-2.6 * max(r, 0.0)) * (1.0 - core) * level;
         // 暗天下光晕叠加在天空上，越叠越亮。亮天下加不上去，改用更浓的主题色衬着白芯。
         vec3 glow = pow(tint, vec3(mix(1.7, 3.0, daylight))) * vec3(0.92, 0.76, 1.0);
@@ -105,18 +105,21 @@ void main() {
         color = vec4(mix(tint, vec3(1.0), 0.6 * daylight) * a, a) * open;
     } else if (info.x > 2.5) {
         // 一粒星尘。芯子小而实，近乎纯白。紧贴着它有一圈主题色，再往外就是干净的天空，挨在一起也不会糊成一片。
+        // 竖条尾巴上的碎点更小，边缘利落，平时是主题色，亮光经过的一瞬才变白、露出一点星芒。
+        float fine = step(1.5, info.w), flash = info.w - 2.0 * fine;
         vec2 p = uv * info.z;
-        float r = length(p), soft = max(0.35, 0.5 * fwidth(p.x));
+        float r = length(p), soft = max(mix(0.35, 0.15, fine), 0.5 * fwidth(p.x));
         float core = 1.0 - smoothstep(1.0 - soft, 1.0 + soft, r);
-        float rim = exp(-0.55 * r * r) * (1.0 - core);
+        float rim = exp(-mix(0.55, 0.9, fine) * r * r) * (1.0 - core);
         // 闪到最亮时的十字光。细到不足一个像素时按一个像素画，移动时不会忽有忽无。
         float thin = max(0.30, 0.55 * fwidth(p.x));
         vec2 arm = exp(-p * p / (thin * thin)) * pow(vec2(max(0.0, 1.0 - abs(uv.y)), max(0.0, 1.0 - abs(uv.x))), vec2(2.2));
-        float ray = info.w * max(arm.x, arm.y) * (1.0 - core);
+        float ray = mix(flash, 0.55 * smoothstep(0.72, 1.0, flash), fine) * max(arm.x, arm.y) * (1.0 - core);
         // 暗天下光晕叠加在天空上，越叠越亮。亮天下加不上去，改用更浓的主题色衬着白芯。
         vec3 glow = mix(tint, tint * tint, 0.7 * daylight);
         // 平时带一点主题色，闪起来才是纯白。
-        vec3 white = mix(tint, vec3(1.0), max(mix(0.62, 0.9, daylight), smoothstep(0.0, 0.5, info.w)));
+        vec3 white = mix(tint, vec3(1.0), max(mix(0.62, 0.9, daylight), smoothstep(0.0, 0.5, flash)));
+        white = mix(white, mix(pow(tint, vec3(1.7)) * vec3(0.92, 0.76, 1.0), vec3(1.0), mix(0.3, 0.5, daylight) + 0.6 * flash), fine);
         vec3 light = white * core + glow * rim * 0.8 + mix(glow, vec3(1.0), 0.65) * ray;
         color = vec4(light, core + rim * mix(0.25, 0.8, daylight) + ray * mix(0.3, 1.0, daylight));
         color = min(color, vec4(1.0)) * info.y * open;

@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import dev.skychorus.Fixtures;
 import dev.skychorus.client.audio.Track;
 import dev.skychorus.client.config.Config;
 import java.awt.image.BufferedImage;
@@ -25,6 +26,8 @@ import org.junit.rules.TemporaryFolder;
 
 /** 用假的系统接口走完整条路：后台读、主线程收、换歌、换封面、关掉。 */
 public class DesktopTest {
+    static { Fixtures.speak("zh_cn"); }
+
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
     private final AtomicInteger opened = new AtomicInteger(), closed = new AtomicInteger(), reads = new AtomicInteger();
     private final List<Track> started = new ArrayList<>();

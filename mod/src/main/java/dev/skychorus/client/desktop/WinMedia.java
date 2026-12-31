@@ -8,6 +8,7 @@ import static org.lwjgl.system.MemoryUtil.memFree;
 import static org.lwjgl.system.MemoryUtil.memGetAddress;
 import static org.lwjgl.system.MemoryUtil.memUTF16;
 
+import dev.skychorus.common.Told;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -44,7 +45,7 @@ final class WinMedia implements MediaSource {
             combase = new WindowsLibrary("combase.dll");
             shcore = new WindowsLibrary("shcore.dll");
         } catch (UnsatisfiedLinkError e) {
-            throw new IOException(OLD);
+            throw Told.io("follow.old");
         }
         createString = function(combase, "WindowsCreateString");
         deleteString = function(combase, "WindowsDeleteString");
@@ -57,15 +58,13 @@ final class WinMedia implements MediaSource {
             manager = open(function(combase, "RoGetActivationFactory"));
         } catch (IOException e) {
             leave();
-            throw new IOException(OLD);
+            throw Told.io("follow.old");
         }
     }
 
-    static final String OLD = "这个版本的 Windows 没有系统媒体会话，要 Windows 10 1809 以上";
-
     private static long function(WindowsLibrary from, String name) throws IOException {
         long at = from.getFunctionAddress(name);
-        if (at == NULL) throw new IOException(OLD);
+        if (at == NULL) throw Told.io("follow.old");
         return at;
     }
 
@@ -81,7 +80,7 @@ final class WinMedia implements MediaSource {
     /** 对象的第 slot 个方法。 */
     private static long method(long object, int slot) { return memGetAddress(memGetAddress(object) + 8L * slot); }
 
-    private static void check(int result) throws IOException { if (result < 0) throw new IOException("系统接口答复 0x%08X".formatted(result)); }
+    private static void check(int result) throws IOException { if (result < 0) throw Told.io("follow.code", "%08X".formatted(result)); }
 
     private static void release(long object) { if (object != NULL) JNI.callPI(object, method(object, 2)); }
 
@@ -138,7 +137,7 @@ final class WinMedia implements MediaSource {
 
     /** 等一个异步操作做完，取回结果。操作本身在这里还掉。 */
     private static long await(long operation) throws IOException {
-        if (operation == NULL) throw new IOException("系统没有答复");
+        if (operation == NULL) throw Told.io("follow.silent");
         long info = NULL;
         try {
             try (MemoryStack stack = stackPush()) {
@@ -148,14 +147,14 @@ final class WinMedia implements MediaSource {
             }
             long until = System.nanoTime() + PATIENCE;
             for (int status; (status = (int)number(info, 7)) != 1; ) {
-                if (status != 0) throw new IOException("系统没有给出结果");
-                if (System.nanoTime() > until) throw new IOException("播放器半天没有答复");
+                if (status != 0) throw Told.io("follow.empty");
+                if (System.nanoTime() > until) throw Told.io("follow.slow");
                 Thread.sleep(2);
             }
             return get(operation, 8);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IOException("被打断");
+            throw Told.io("depot.interrupted");
         } finally {
             release(info);
             release(operation);

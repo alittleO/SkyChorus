@@ -10,6 +10,7 @@ import dev.skychorus.client.audio.SoundField.Voice;
 import dev.skychorus.client.audio.Speakers;
 import dev.skychorus.client.audio.Speakers.Speaker;
 import dev.skychorus.client.config.Config;
+import dev.skychorus.common.Told;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
@@ -41,7 +42,7 @@ public final class SpeakerCommands {
                         .executes(c -> remove(c, IntegerArgumentType.getInteger(c, "id")))))
                 .then(Commands.literal("clear").executes(c -> {
                     int n = speakers.clear();
-                    say(c, n == 0 ? "没有摆过喇叭" : "收走了 " + n + " 个喇叭，声音回到四面八方");
+                    say(c, n == 0 ? Told.say("horn.none") : Told.say("horn.cleared", n));
                     return 1;
                 }))
                 .then(Commands.literal("list").executes(this::list))));
@@ -68,16 +69,16 @@ public final class SpeakerCommands {
         // 摆了喇叭却听不出变化会让人困惑，第一次就替玩家切过去。
         if (config.field.get() == Config.Field.OMNI) {
             config.field.set(Config.Field.HYBRID);
-            switched = "。声场已从 omni 切到 hybrid，用 /skychorus config field 可以改回";
+            switched = Told.say("horn.switched");
         }
         sparkle(speaker);
-        say(context, "喇叭 " + speaker.id() + " 放在 " + place(at) + switched);
+        say(context, Told.say("horn.placed", speaker.id(), place(at), switched));
         return 1;
     }
 
     private int remove(CommandContext<CommandSourceStack> context, int id) {
         boolean gone = speakers.remove(id);
-        say(context, gone ? "收走了喇叭 " + id : "没有编号 " + id + " 的喇叭");
+        say(context, gone ? Told.say("horn.removed", id) : Told.say("horn.unknown", id));
         return gone ? 1 : 0;
     }
 
@@ -86,21 +87,20 @@ public final class SpeakerCommands {
         Vec3 ear = mc.gameRenderer.getMainCamera().getPosition();
         var here = speakers.active(mc.level, ear);
         if (here.isEmpty()) {
-            say(context, "这里没有听得到的喇叭，声音来自四面八方。放一只实体音响，或看着一处墙面输入 /skychorus speaker add 摆一个临时的");
+            say(context, Told.say("horn.empty"));
             return 0;
         }
-        say(context, "听得到 %d 个喇叭，声场 %s".formatted(here.size(), config.field.show()));
+        say(context, Told.say("horn.heard", here.size(), config.field.show()));
         for (Speaker s : here) {
             sparkle(s);
             Voice voice = songs.field().voices().stream().filter(v -> v.id() == s.id()).findFirst().orElse(null);
-            say(context, String.format(Locale.ROOT, "  %s  %s，距离 %.1f / %d，遮挡 %.0f%%，%s", label(s), place(s.at()),
-                    s.at().distanceTo(ear), speakers.range(s), 100 * speakers.blocked(s), voice == null ? "没有出声"
-                            : String.format(Locale.ROOT, "左 %.2f 右 %.2f，低通 %.0f Hz", voice.left(), voice.right(), voice.cutoff())));
+            say(context, Told.say("horn.line", label(s), place(s.at()), "%.1f".formatted(s.at().distanceTo(ear)), speakers.range(s), "%.0f".formatted(100 * speakers.blocked(s)), voice == null ? Told.say("horn.silent")
+                            : Told.say("horn.voice", "%.2f".formatted(voice.left()), "%.2f".formatted(voice.right()), "%.0f".formatted(voice.cutoff()))));
         }
         return here.size();
     }
 
-    private static String label(Speaker s) { return Speakers.placed(s) == 0 ? "临时 " + s.id() : "实体 " + Speakers.placed(s); }
+    private static String label(Speaker s) { return Speakers.placed(s) == 0 ? Told.say("horn.temporary", s.id()) : Told.say("horn.block", Speakers.placed(s)); }
 
     /** 冒几个音符，看清楚它在哪里。 */
     private static void sparkle(Speaker s) {

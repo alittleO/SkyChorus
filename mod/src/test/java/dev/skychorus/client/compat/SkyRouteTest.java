@@ -5,11 +5,14 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
+import dev.skychorus.Fixtures;
 import dev.skychorus.client.compat.FarDepth.Kind;
 import dev.skychorus.client.sky.DemoState.Mode;
 import org.junit.Test;
 
 public class SkyRouteTest {
+    static { Fixtures.speak("zh_cn"); }
+
     private static final int W = 2560, H = 1440;
     private static final DepthSource NEAR = new DepthSource(11, W, H, 1, 1, 1, "near");
     private static final FarDepth NONE = FarDepth.of(Kind.NONE, "none");

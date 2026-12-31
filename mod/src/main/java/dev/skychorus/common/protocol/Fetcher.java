@@ -1,5 +1,6 @@
 package dev.skychorus.common.protocol;
 
+import dev.skychorus.common.Told;
 import dev.skychorus.common.station.Part;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -56,7 +57,7 @@ public final class Fetcher {
         job.done.whenComplete((path, error) -> { if (job.done.isCancelled()) worker.execute(() -> drop(job)); });
         worker.execute(() -> {
             if (closed || part.size() <= 0 || !part.sane()) {
-                job.done.completeExceptionally(new IOException(closed ? "连接已经断开" : "这份内容的信息不完整"));
+                job.done.completeExceptionally(closed ? Told.io("send.gone") : Told.io("send.info"));
                 return;
             }
             queue.add(job);
@@ -73,7 +74,7 @@ public final class Fetcher {
             if (job == null) return;
             switch (message) {
                 case Transfer.Chunk c -> accept(job, c);
-                case Transfer.Stop s -> { if (s.refused()) fail(job, new IOException("对方没有提供这份内容")); }
+                case Transfer.Stop s -> { if (s.refused()) fail(job, Told.io("send.refused")); }
                 default -> { }
             }
         });
@@ -131,7 +132,7 @@ public final class Fetcher {
         for (Job job : List.copyOf(active.values())) {
             if (now - job.touched < TimeUnit.MILLISECONDS.toNanos(PATIENCE_MS)) continue;
             line.send(new Transfer.Stop(job.id, false));
-            retry(job, new IOException("等了太久"));
+            retry(job, Told.io("send.slow"));
         }
         next();
     }
@@ -175,7 +176,7 @@ public final class Fetcher {
             queue.addAll(active.values());
             for (Job job : List.copyOf(queue)) {
                 release(job);
-                job.done.completeExceptionally(new IOException("连接已经断开"));
+                job.done.completeExceptionally(Told.io("send.gone"));
             }
             queue.clear();
         });

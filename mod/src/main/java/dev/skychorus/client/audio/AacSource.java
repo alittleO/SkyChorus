@@ -1,5 +1,6 @@
 package dev.skychorus.client.audio;
 
+import dev.skychorus.common.Told;
 import dev.skychorus.common.song.Adts;
 import dev.skychorus.common.song.Mp4;
 import java.io.IOException;
@@ -50,8 +51,8 @@ final class AacSource extends PacketSource {
             size[n++] = length - head;
             p += length;
         }
-        if (setup == null) throw new IOException("没有找到 AAC 音频帧");
-        if (setup.channels() < 1) throw new IOException("AAC 没有写明声道，放不了");
+        if (setup == null) throw Told.io("audio.aac.empty");
+        if (setup.channels() < 1) throw Told.io("audio.aac.channels");
         return new AacSource(file, release, setup, Arrays.copyOf(at, n), Arrays.copyOf(size, n), 0, Long.MAX_VALUE);
     }
 
@@ -74,14 +75,14 @@ final class AacSource extends PacketSource {
         halved = setup.fullRate() > sampleRate || decoder.extended();
     }
 
-    @Override public String codec() { return halved ? "HE-AAC 基础层" : "AAC"; }
+    @Override public String codec() { return halved ? Told.say("audio.aac.base") : "AAC"; }
     @Override public int channels() { return layout.length(); }
     @Override public String layout() { return layout; }
     @Override public int sampleRate() { return sampleRate; }
 
     @Override
     public List<String> notes() {
-        return halved ? List.of("这是 HE-AAC，只放得出基础层，高音会少一截。想听完整的请换成 AAC-LC 或 FLAC") : List.of();
+        return halved ? List.of(Told.say("audio.aac.he")) : List.of();
     }
 
     @Override
