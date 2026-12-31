@@ -11,11 +11,11 @@ import org.lwjgl.BufferUtils;
 /** 只负责 OpenGL。不引用任何游戏类，离屏环境里也能用同一份代码画。 */
 final class SkyPainter implements AutoCloseable {
     private static final int GLYPHS = 0, NEAR = 1, FAR = 2, CLOUDS = 3;
-    private static final String[] ATTRIBUTES = {"position", "offsetPx", "texCoord", "style", "color3", "veil"};
-    private static final int[] SIZES = {3, 2, 2, 4, 3, 1};
+    private static final String[] ATTRIBUTES = {"position", "offsetPx", "texCoord", "style", "color3", "veil", "heat"};
+    private static final int[] SIZES = {3, 2, 2, 4, 3, 1, 2};
 
     private int program, vertexArray, vertexBuffer, target, blank, early;
-    private final int viewProjection, viewport, depthCount, emptyDepth, nearScale, farScale, daylight, overClouds;
+    private final int viewProjection, viewport, depthCount, emptyDepth, nearScale, farScale, daylight, dawn, overClouds;
     private FloatBuffer upload = BufferUtils.createFloatBuffer(4096);
 
     /** 编译失败时抛出带日志的异常，由调用方停用天空层。 */
@@ -29,6 +29,7 @@ final class SkyPainter implements AutoCloseable {
             nearScale = glGetUniformLocation(program, "nearScale");
             farScale = glGetUniformLocation(program, "farScale");
             daylight = glGetUniformLocation(program, "daylight");
+            dawn = glGetUniformLocation(program, "dawn");
             overClouds = glGetUniformLocation(program, "overClouds");
             glUseProgram(program);
             glUniform1i(glGetUniformLocation(program, "glyphs"), GLYPHS);
@@ -106,8 +107,9 @@ final class SkyPainter implements AutoCloseable {
      * @param far   为 null 时只查近景
      * @param cloud 不为 null 时只补画被云盖住的地方。它是云画完以后的深度
      * @param light 天空有多亮，0 到 1
+     * @param low   太阳贴着地平线、天空又亮又艳的程度，0 到 1
      */
-    void draw(SkyMesh mesh, Matrix4fc matrix, DepthSource near, DepthSource far, DepthSource cloud, float light,
+    void draw(SkyMesh mesh, Matrix4fc matrix, DepthSource near, DepthSource far, DepthSource cloud, float light, float low,
             int colorTexture, int width, int height) {
         if (mesh.size() == 0) return;
         try (var saved = new GlSnapshot()) {
@@ -137,6 +139,7 @@ final class SkyPainter implements AutoCloseable {
             glUniformMatrix4fv(viewProjection, false, matrix.get(new float[16]));
             glUniform2f(viewport, width, height);
             glUniform1f(daylight, light);
+            glUniform1f(dawn, low);
             glUniform1i(overClouds, cloud == null ? 0 : 1);
             glUniform1i(depthCount, near == null ? 0 : far == null ? 1 : 2);
             glUniform2f(emptyDepth, near == null ? 1 : near.clear(), far == null ? 1 : far.clear());

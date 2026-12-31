@@ -35,6 +35,15 @@ public abstract sealed class Setting<T> {
     /** 按玩家输入的文字设置。认不出时抛出 IllegalArgumentException。 */
     public final void parse(String text) { set(read(text.strip())); }
 
+    /** 现在的值是不是 text 写的那个。认不出的不算。 */
+    final boolean is(String text) {
+        try {
+            return read(text.strip()).equals(value);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     abstract T read(String text);
 
     /** 写进文件的样子。 */

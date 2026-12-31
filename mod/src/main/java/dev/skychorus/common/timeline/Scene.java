@@ -21,7 +21,7 @@ public record Scene(List<Cue> cues, List<Echo> echoes, List<Mote> motes, Glow gl
     /** 整体淡下去。 */
     public Scene fade(float part) {
         if (part >= 1) return this;
-        return new Scene(cues.stream().map(c -> new Cue(c.text, c.rise, c.leave, c.alpha * part, c.phase, c.sung, c.tone, c.loose)).toList(),
+        return new Scene(cues.stream().map(c -> new Cue(c.text, c.rise, c.leave, c.alpha * part, c.phase, c.sung, c.tone, c.loose, c.voice * part)).toList(),
                 echoes.stream().map(e -> new Echo(e.text, e.bearing, e.distance, e.scale, e.blur, e.alpha * part, e.hue, e.side, e.face)).toList(),
                 motes.stream().map(m -> new Mote(m.text, m.at, m.phase, m.age, m.hold, m.seed, m.alpha * part, m.bar, m.tone)).toList(),
                 glow == null ? null : new Glow(glow.text, glow.at, glow.phase, glow.alpha * part, glow.tone), dim * part, bloom * part);
@@ -41,8 +41,10 @@ public record Scene(List<Cue> cues, List<Echo> echoes, List<Mote> motes, Glow gl
      * @param sung  已唱到的字符位置，按 UTF-16 下标。不分先后、整句一起变色时为负
      * @param tone  这一句的颜色从色盘的哪里起，每句不同
      * @param loose 唱到哪里只是估计的，颜色的前沿要放得柔一些
+     * @param voice 此刻嗓音有多足，0 到 1。正在唱的字按它提亮，停顿里落下去
      */
-    public record Cue(String text, float rise, float leave, float alpha, float phase, float sung, float tone, boolean loose) {
+    public record Cue(String text, float rise, float leave, float alpha, float phase, float sung, float tone, boolean loose, float voice) {
+        public Cue(String text, float rise, float leave, float alpha, float phase, float sung, float tone, boolean loose) { this(text, rise, leave, alpha, phase, sung, tone, loose, 0); }
         public Cue(String text, float rise, float leave, float alpha, float phase, float sung) { this(text, rise, leave, alpha, phase, sung, 0, false); }
 
         /** 旧句化掉了多少。 */
@@ -58,7 +60,7 @@ public record Scene(List<Cue> cues, List<Echo> echoes, List<Mote> motes, Glow gl
      * @param bearing  从歌词中心看去的方向，0 正上方，正数向右，负数向左
      * @param distance 离歌词中心多少度，90 以上已经越过头顶或身侧
      * @param scale 字号，与主句之比
-     * @param blur  虚化的程度，0 清晰，1 最虚
+     * @param blur  虚化的程度，0 清晰，1 平常最虚。只当底纹时会更虚
      * @param hue   取主题里的哪一种颜色，0 到 1
      * @param side  属于哪一面天空。绕着人挂几份歌词时，每一面的词各不相同
      * @param face  从备选的字体里取第几款，按总数取余。为负时和主句用同一款
@@ -84,7 +86,7 @@ public record Scene(List<Cue> cues, List<Echo> echoes, List<Mote> motes, Glow gl
         public Mote(String text, float at, float phase, float age, float hold, float seed, float alpha, boolean bar) { this(text, at, phase, age, hold, seed, alpha, bar, 0); }
 
         /** 微芒和星尘最久各留多少毫秒。 */
-        static final int BAR = 1_500, DUST = 2_100;
+        static final int BAR = 1_500, DUST = 1_250;
 
         /** 从升起到散尽有多少毫秒，每一个都不同。 */
         static float life(float seed, boolean bar) { return bar ? BAR * (0.4f + 0.6f * seed) : DUST * (0.45f + 0.55f * seed); }

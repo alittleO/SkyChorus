@@ -148,6 +148,25 @@ public class PaletteTest {
         }
     }
 
+    /** 朝霞里的暖色和蓝天里的冷色要让开，别的颜色和天黑以后都不动。 */
+    @Test
+    public void coloursCloseToTheSkyStepAside() {
+        var warm = new Palette(0xFFB26B, 0xFF9E7A, 0xFFC890, 0xFFFFFF);
+        assertEquals("夜里原样", warm, warm.against(0, 0));
+        Palette dawn = warm.against(1, 0);
+        for (int[] pair : new int[][] {{warm.wing(), dawn.wing()}, {warm.other(), dawn.other()}}) {
+            assertTrue("更亮", light(pair[1]) > light(pair[0]) + 0.1f);
+            assertTrue("偏冷", (pair[1] & 255) - (pair[1] >> 16 & 255) > (pair[0] & 255) - (pair[0] >> 16 & 255) + 60);
+        }
+        assertEquals("暖色在蓝天里本来就分得清", warm.wing(), warm.against(0, 1).wing());
+        int blue = 0x8FB8F0;
+        assertTrue("蓝色在蓝天里变暖变亮", light(new Palette(blue, blue, blue, blue).against(0, 1).wing()) > light(blue) + 0.1f);
+        assertEquals("蓝色在朝霞里不动", blue, new Palette(blue, blue, blue, blue).against(1, 0).wing());
+        assertEquals("星星的颜色不归这里管", warm.star(), dawn.star());
+    }
+
+    private static float light(int rgb) { return (0.30f * (rgb >> 16 & 255) + 0.59f * (rgb >> 8 & 255) + 0.11f * (rgb & 255)) / 255; }
+
     @Test
     public void colorConversionRoundTrips() {
         for (int rgb : new int[] {0xE9B2C1, 0x9DB8F2, 0x336699, 0xFFFFFF, 0x808080}) {

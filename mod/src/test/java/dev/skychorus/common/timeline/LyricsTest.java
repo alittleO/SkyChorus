@@ -195,4 +195,50 @@ public class LyricsTest {
     public void eachWordEndsWhereTheNextBegins() {
         assertEquals("8000-8120晚|8120-9500风|", TtmlTest.words(lines("[00:08.00]晚<00:08.12>风<00:09.50>").get(0)));
     }
+
+    private static List<Line> lead(String lrc) { return Lyrics.parse(lrc).leadOnly(); }
+    private static List<String> texts(List<Line> lines) { return lines.stream().map(Line::text).toList(); }
+
+    @Test
+    public void vocalsInBracketsAreTakenOut() {
+        assertEquals(List.of("晚风吹过操场", "we follow the river", "stay with me, tonight", "hold on", "回头，星星亮了"),
+                texts(lead("""
+                        [00:01.00]晚风（晚风）吹过操场
+                        [00:02.00]we follow the river (oh-oh-oh)
+                        [00:03.00]stay (stay) with me (me), tonight
+                        [00:04.00](Hey) hold on (hold (on)) !?
+                        [00:05.00]（嘿），回头，星星亮了""")).stream().map(s -> s.replace(" !?", "").replace("!?", "")).toList());
+        assertEquals("没有括号时原样留着", lines("[00:01.00]晚风\n[00:02.00]来过 :)"), lead("[00:01.00]晚风\n[00:02.00]来过 :)"));
+    }
+
+    @Test
+    public void wordTimesFollowTheTextThatIsLeft() {
+        var l = lead("[00:10.00]<00:10.00>we <00:10.40>go <00:10.80>(oh <00:11.20>oh) <00:11.60>home<00:12.00> (home)<00:13.00>\n[00:20.00]").get(0);
+        assertEquals("we go home", l.text());
+        assertEquals("10000we |10400go|11600home|", words(l));
+        assertEquals("伴唱不再算进唱完的时刻", 12_000, l.sungMs());
+    }
+
+    @Test
+    public void wholeLinesInBracketsLeaveTheLineBefore() {
+        var l = lead("[00:10.00]晚风把操场吹成了海\n[00:14.00](la la la)\n[00:17.00]（啦啦啦）\n[00:19.00]树影爬上台阶\n[00:23.00]");
+        assertEquals(List.of("晚风把操场吹成了海", "树影爬上台阶"), texts(l));
+        assertEquals("留到伴唱结束", 19_000, l.get(0).endMs());
+        assertTrue("开头的伴唱句没有前一句可留", texts(lead("[00:01.00](ooh)\n[00:04.00]晚风")).equals(List.of("晚风")));
+    }
+
+    @Test
+    public void bracketsMaySpanLinesButNotSwallowTheSong() {
+        assertEquals(List.of("晚风", "树影"), texts(lead("[00:01.00]晚风 (oh my\n[00:02.00]my my\n[00:03.00]love)\n[00:04.00]树影")));
+        assertEquals("漏写右括号时只少这一句的后半", List.of("晚风", "树影", "台阶", "操场"), texts(lead("[00:01.00]晚风 (oh my\n[00:02.00]树影\n[00:03.00]台阶\n[00:04.00]操场")));
+        assertEquals("说明行不动", List.of("词：某某（某社）", "晚风"), texts(lead("[00:00.00]词：某某（某社）\n[00:01.00]晚风（晚风）")));
+    }
+
+    @Test
+    public void translationsLoseTheSameVocals() {
+        var l = lead("[00:01.00]we go home (go home)\n[00:01.00]我们回家（回家）\n[00:05.00]stay\n[00:05.00](stay)\n[00:09.00]stay\n[00:09.00]（留下）\n[00:12.00]");
+        assertEquals(List.of("we go home", "stay", "stay"), texts(l));
+        assertEquals("我们回家", l.get(0).translation());
+        assertNull("同一种文字、整句在括号里的第二行是和声", l.get(1).translation());
+    }
 }

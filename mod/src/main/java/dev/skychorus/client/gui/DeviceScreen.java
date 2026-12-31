@@ -121,6 +121,9 @@ abstract class DeviceScreen extends Screen {
         menu = new Dropdown(at, find, hint, pick, left + 4, top + 4, top + h - 4);
     }
 
+    /** 有单子正展开着，键盘归它。 */
+    boolean dropped() { return menu != null; }
+
     /** 可以找的东西变多了，展开着的单子跟着更新。 */
     void refind() { if (menu != null) menu.refresh(); }
 

@@ -10,6 +10,8 @@ uniform vec2 nearScale;
 uniform vec2 farScale;
 // 天空有多亮。黄昏以后为 0，正午为 1
 uniform float daylight;
+// 太阳贴着地平线时天空又亮又艳，为 1。天黑和太阳升高以后为 0
+uniform float dawn;
 // 不为 0 时只画被云盖住的地方
 uniform int overClouds;
 in vec2 uv;
@@ -18,6 +20,8 @@ flat in vec4 info;
 flat in vec3 tint;
 // 换句时旧句从下往上化掉，0 是已经化掉的地方。其他东西一直是 1
 in float shown;
+// 正在唱的字有多亮，亮在哪个横坐标
+flat in vec2 hot;
 out vec4 color;
 
 // 两个投影的远平面并不相同。按各自的清屏值检查，不以宽松阈值吞掉远山。
@@ -61,8 +65,10 @@ vec2 softened(float radius) {
 // 天色暗下来以后换成同色的微光。返回预乘颜色和不透明度。
 vec4 aura(float spread, float body, vec3 ink, float dark, float glow) {
     float outside = 1.0 - body;
-    float shade = dark * (1.0 - exp(-2.8 * spread)) * mix(0.12, 1.0, daylight) * outside;
-    float light = spread * glow * (1.0 - daylight) * outside;
+    // 日出日落的天空也亮，柔光加不上去，同样要靠影子衬着。天越亮影子散得越开，也越软。
+    float bright = max(daylight, 0.95 * dawn);
+    float shade = dark * mix(1.0, 0.88, bright) * (1.0 - exp(-mix(2.8, 4.8, bright) * spread)) * mix(0.12, 1.0, bright) * outside;
+    float light = spread * glow * (1.0 - daylight) * (1.0 - 0.55 * dawn) * outside;
     return vec4(vec3(0.15,0.165,0.34) * shade + ink * light, shade + 0.35 * light);
 }
 
@@ -137,12 +143,22 @@ void main() {
         // 字离得远、画得小的时候，细笔画会被周围冲淡，取得锐一些，再按缩小的程度补亮。
         vec3 taken = texture(glyphs, uv, -0.5).rgb;
         float body = min(1.0, (info.x < -0.5 ? taken.b : taken.r) * clamp(1.0 + 0.16 * (texels() - 1.0), 1.0, 1.5));
-        // 唱过的部分从近白染成主题色，前沿约三分之一个字宽。
+        // 还没唱到的字半透明，等着被点亮。唱过的部分染成主题色，稳稳地亮着，前沿约三分之一个字宽。
         // 唱到哪里只是估计时，info.z 多出 2，前沿放宽到近一个字。
         float loose = step(1.5, info.z), edge = mix(44.0, 115.0, loose) / float(textureSize(glyphs, 0).x);
         float sung = 1.0 - smoothstep(info.w - edge, info.w + edge, uv.x);
-        vec3 ink = mix(vec3(0.90,0.945,1.0), tint, (info.z - 2.0 * loose) * sung);
-        // 先垫一层护字晕，再一个字一个字地画上去。字被晕衬着，晕不盖住字。
-        color = (info.x < -1.5 ? aura(taken.g, 0.0, ink, 0.72, 0.42) : vec4(ink * body, body)) * info.y * open;
+        float warm = info.z - 2.0 * loose;
+        // 刚唱到的一两个字最亮，往回很快落到平常。以字宽为单位，前面只探出一点点。
+        float away = (hot.y - uv.x) * float(textureSize(glyphs, 0).x) / 144.0;
+        float now = hot.x * smoothstep(mix(-0.30, -0.55, loose), 0.05, away) * exp(-mix(0.85, 0.5, loose) * max(away, 0.0) * max(away, 0.0));
+        // 天亮时半透明的字容易化进天空里，压得少一些。预告自己已经够淡，不再压。
+        float bright = max(daylight, 0.7 * dawn), firm = mix(mix(1.0, mix(0.48, 0.55, bright), warm), 0.95, sung);
+        firm = mix(firm, 1.0, now);
+        // 主题色本来比近白暗，提亮一点，唱过的字才稳稳压过没唱的。
+        vec3 lit = mix(tint, vec3(1.0), mix(0.10, 0.26, bright)), ink = mix(mix(vec3(0.90,0.945,1.0), lit, warm * sung), vec3(1.0), 0.72 * now);
+        // 日出日落时预告的小字也要实一些。
+        float given = min(1.0, info.y * (1.0 + 0.45 * dawn * (1.0 - warm)));
+        // 先垫一层护字晕，再一个字一个字地画上去。字被晕衬着，晕不盖住字。正在唱的字外面多一圈贴着笔画的柔光。
+        color = (info.x < -1.5 ? aura(taken.g, 0.0, ink, 0.72 + 0.16 * now, 0.42 * firm + 0.75 * now) : vec4(ink * body, body) * firm) * given * open;
     }
 }

@@ -284,7 +284,7 @@ public class SongTimelineTest {
         var dust = new SongTimeline(Lyrics.parse(SONG), Show.NONE, new SongTimeline.Options(true, SongTimeline.Below.SMART, false, 4, 0.75f, 1, SongTimeline.Sparkle.DUST, Spread.LAYERED, 24));
         int grains = 0;
         for (long ms = 30_000; ms < 33_000; ms += 50) grains += dust.at(ms).motes().size();
-        assertTrue("星尘平常二十粒上下 " + grains / 60, grains > 60 * 14 && grains < 60 * 32 && dust.at(31_000).motes().stream().noneMatch(Scene.Mote::bar));
+        assertTrue("星尘散得快，平常十几粒 " + grains / 60, grains > 60 * 9 && grains < 60 * 22 && dust.at(31_000).motes().stream().noneMatch(Scene.Mote::bar));
         // 横坐标固定，同一根从头到尾停在同一处，只变老。
         for (long ms = 30_000; ms < 31_000; ms += 40) for (var m : t.at(ms).motes()) {
             if (m.age() > 0.9f) continue;
@@ -392,7 +392,7 @@ public class SongTimelineTest {
         var lrc = new StringBuilder();
         for (int i = 0; i < 60; i++) lrc.append("[%02d:%02d.00]%s\n".formatted(i * 4 / 60, i * 4 % 60, lines[i % lines.length]));
         return new SongTimeline(Lyrics.parse(lrc.toString()), Show.NONE,
-                new SongTimeline.Options(true, SongTimeline.Below.NEXT, false, 12, 1.1f, 1, SongTimeline.Sparkle.GLIMMER, Spread.LAYERED, 16, sides, uneven, faces));
+                new SongTimeline.Options(true, true, SongTimeline.Below.NEXT, false, 12, 1.1f, 1, SongTimeline.Sparkle.GLIMMER, Spread.LAYERED, 16, sides, uneven, faces));
     }
 
     private static List<Echo> clear(Scene s, int side) { return s.echoes().stream().filter(e -> e.side() == side && e.blur() < 0.5f && e.distance() < 60).toList(); }
@@ -479,7 +479,7 @@ public class SongTimelineTest {
         // 默认的字号和行宽。
         final float SIZE = 0.55f;
         float[] crowd = new float[3], crossed = new float[3];
-        for (Spread spread : Spread.values()) {
+        for (Spread spread : List.of(Spread.APART, Spread.LAYERED, Spread.TIGHT)) {
             var t = chorus(SIZE, 12, spread, 24);
             int frames = 0, seen = 0, grazing = 0, deep = 0;
             for (long ms = 10_000; ms < 140_000; ms += 100, frames++) {
@@ -500,6 +500,54 @@ public class SongTimelineTest {
         assertTrue("默认比以前的九个略多，不堆满 " + all, crowd[1] > 11 && crowd[1] < 13.5f);
         assertTrue("分散、叠影、紧密依次变密 " + all, crowd[0] < crowd[1] && crowd[2] > crowd[1] + 1.5f);
         assertTrue("交错也依次变多 " + all, crossed[0] < 0.05f && crossed[1] > 0.05f && crossed[1] < 0.35f && crossed[2] > 0.6f);
+    }
+
+    @Test
+    public void faintWordsStayInTheBackground() {
+        var faint = chorus(0.55f, 8, Spread.FAINT, 24);
+        var usual = chorus(0.55f, 8, Spread.LAYERED, 24);
+        int few = 0, many = 0, empty = 0, frames = 0;
+        double near = 0, close = 0;
+        for (long ms = 20_000; ms < 140_000; ms += 250, frames++) {
+            var echoes = faint.at(ms).echoes();
+            for (var e : echoes) {
+                assertTrue("又淡又虚 " + e, e.alpha() <= 0.2501f && e.blur() >= 0.9f);
+                near += e.distance();
+            }
+            for (var e : usual.at(ms).echoes()) close += e.distance();
+            few += echoes.size();
+            many += usual.at(ms).echoes().size();
+            if (echoes.stream().noneMatch(e -> e.alpha() > 0.15f && e.distance() < 60)) empty++;
+        }
+        assertTrue("少将近一半 " + few + " " + many, few < 0.6 * many);
+        assertTrue("离主句更远 " + near / few + " " + close / many, near / few > close / many);
+        assertTrue("正面大多数时候有一两个，不会整片空着 " + empty + "/" + frames, empty < 0.25 * frames);
+        assertTrue(chorus(0.55f, 0, Spread.FAINT, 24).at(60_000).echoes().isEmpty());
+    }
+
+    /** 正在唱的字最亮，停下来就暗下去，减少动态效果时不闪。 */
+    @Test
+    public void theVoiceIsBrightOnlyWhileSinging() {
+        String lrc = "[00:10.00]<00:10.00>晚<00:10.50>风<00:11.00>来<00:11.50>\n[00:16.00]";
+        var t = song(lrc, true, true, false, 0);
+        assertEquals("还没开口", 0, t.at(9_900).cues().getFirst().voice(), 0);
+        assertEquals(1, t.at(10_700).cues().getFirst().voice(), 1e-3);
+        assertTrue("一下子就亮", t.at(10_100).cues().getFirst().voice() > 0.4f);
+        assertEquals("唱完就稳下来", 0, t.at(12_400).cues().getFirst().voice(), 1e-3);
+        assertEquals(0, song(lrc, true, true, true, 0).at(10_700).cues().getFirst().voice(), 0);
+    }
+
+    @Test
+    public void backingVocalsCanBeLeftOut() {
+        String lrc = "[00:10.00]晚风把操场吹成了海（吹成了海）\n[00:14.00]（啦啦啦啦）\n[00:18.00]树影沿着台阶游上来\n[00:22.00]";
+        var all = new SongTimeline(Lyrics.parse(lrc), Show.NONE, new SongTimeline.Options(true, true, SongTimeline.Below.NEXT, false, 8, 0.75f, 1, SongTimeline.Sparkle.DUST, Spread.LAYERED, 24, 1, false, false));
+        var lead = new SongTimeline(Lyrics.parse(lrc), Show.NONE, new SongTimeline.Options(true, false, SongTimeline.Below.NEXT, false, 8, 0.75f, 1, SongTimeline.Sparkle.DUST, Spread.LAYERED, 24, 1, false, false));
+        assertTrue(all.at(15_000).cues().stream().anyMatch(c -> c.text().contains("啦啦")));
+        for (long ms = 9_000; ms < 30_000; ms += 200) {
+            assertTrue(lead.at(ms).cues().stream().noneMatch(c -> c.text().contains("（") || c.text().contains("啦")));
+            assertTrue(lead.at(ms).echoes().stream().noneMatch(e -> e.text().contains("啦")));
+        }
+        assertEquals("伴唱那几秒前一句还在", "晚风把操场吹成了海", lead.at(15_000).cues().getFirst().text());
     }
 
     private static double[] center(Echo e, float size) {

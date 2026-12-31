@@ -168,6 +168,12 @@ public final class SkyLayout {
         return t * t * (3 - 2 * t);
     }
 
+    /** 太阳贴着地平线时，天空亮而且艳的程度。日出和日落时为 1，天黑以后、太阳升高以后都是 0。 */
+    static float dawn(float timeOfDay) {
+        float high = (float)Math.cos(timeOfDay * 2 * Math.PI), dark = Math.clamp((high + 0.16f) / 0.14f, 0f, 1f), day = Math.clamp((high - 0.22f) / 0.25f, 0f, 1f);
+        return dark * dark * (3 - 2 * dark) * (1 - day * day * (3 - 2 * day));
+    }
+
     /** 密度 100% 时的星数。数组多准备一倍，按密度取前面一段。 */
     static final int STARS = 72;
 

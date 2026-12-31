@@ -1,6 +1,5 @@
 package dev.skychorus.client.config;
 
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -18,10 +17,8 @@ import dev.skychorus.common.timeline.SongTimeline.Below;
 import dev.skychorus.common.timeline.SongTimeline.Sparkle;
 import dev.skychorus.common.timeline.SongTimeline.Spread;
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -86,6 +83,7 @@ public final class Config {
     public final Toggle calm = toggle("calm", false);
     public final Choice<Below> below = choice("below", Below.NEXT);
     public final Toggle credits = toggle("credits", true);
+    public final Toggle backing = toggle("backing", true);
     public final Toggle titleLyric = toggle("title.lyric", true);
 
     public final Range volume = range("volume", 80, 0, 100);
@@ -112,8 +110,12 @@ public final class Config {
     public final Toggle mirror = toggle("mirror", true);
     public final Range cache = range("cache", 2, 1, 64);
 
+    /** 存下来的几套样子。 */
+    public final Presets presets;
+
     public Config(Path gameDirectory) {
         file = gameDirectory.resolve("skychorus").resolve("client").resolve("config.json");
+        presets = new Presets(this);
         load();
     }
 
@@ -153,14 +155,7 @@ public final class Config {
         } catch (IOException e) {
             note(Told.say("config.unread", e.getMessage()));
         } catch (JsonParseException | IllegalStateException e) {
-            // 手改坏的文件留一份，下次保存才不会把内容弄丢。
-            Path kept = file.resolveSibling("config.damaged.json");
-            try {
-                Files.copy(file, kept, StandardCopyOption.REPLACE_EXISTING);
-            } catch (IOException ignored) {
-                // 备份不了也不影响使用默认设置。
-            }
-            note(Told.say("config.json", kept.getFileName()));
+            note(Told.say("config.json", JsonFile.aside(file).getFileName()));
         } finally {
             loading = false;
         }
@@ -226,15 +221,8 @@ public final class Config {
         root.addProperty("version", VERSION);
         for (Setting<?> s : all) root.add(s.key, s.json());
         unknown.entrySet().forEach(e -> root.add(e.getKey(), e.getValue()));
-        Path next = file.resolveSibling("config.json.tmp");
         try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(next, new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(root) + "\n");
-            try {
-                Files.move(next, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(next, file, StandardCopyOption.REPLACE_EXISTING);
-            }
+            JsonFile.write(file, root);
         } catch (IOException e) {
             note(Told.say("config.unsaved", e.getMessage()));
         }

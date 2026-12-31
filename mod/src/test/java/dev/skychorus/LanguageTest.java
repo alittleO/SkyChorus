@@ -28,6 +28,7 @@ public class LanguageTest {
     /** 这些中文是拿来认歌词、断句、搜字体和对上别人的回复用的，不会给玩家看。写着“全部”的整个文件都是。 */
     private static final Map<String, List<String>> KEPT = Map.ofEntries(
             Map.entry("common/timeline/Phrases.java", List.of("全部")), Map.entry("common/timeline/Lyrics.java", List.of("全部")),
+            Map.entry("common/timeline/Backing.java", List.of("全部")),
             Map.entry("client/lyrics/LyricQuery.java", List.of("全部")), Map.entry("client/sky/LineBreaker.java", List.of("全部")),
             Map.entry("client/gui/FontMenu.java", List.of("全部")), Map.entry("common/timeline/DemoTimeline.java", List.of("全部")),
             Map.entry("client/gui/Ui.java", List.of("，。、；：！？”’）》」』】…,.;:!?)%", "“‘（《「『【(<")),

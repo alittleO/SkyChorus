@@ -129,6 +129,8 @@ public final class Lyrics {
     }
 
     public List<Line> lines() { return lines; }
+    /** 去掉圆括号里伴唱以后的句子。 */
+    List<Line> leadOnly() { return Backing.without(lines); }
     public long offset() { return offset; }
     public boolean worded() { return lines.stream().anyMatch(l -> !l.words().isEmpty()); }
 

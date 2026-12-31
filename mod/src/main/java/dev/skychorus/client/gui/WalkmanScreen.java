@@ -6,6 +6,7 @@ import static dev.skychorus.client.gui.Ui.PAD;
 import static dev.skychorus.client.gui.Ui.TIGHT;
 
 import dev.skychorus.client.compat.NetMusicDiscs;
+import dev.skychorus.client.config.Presets;
 import dev.skychorus.client.gui.Shapes.Icon;
 import dev.skychorus.client.play.Stage.Listen;
 import dev.skychorus.client.sky.FontFolder;
@@ -20,8 +21,10 @@ import java.util.Locale;
 import java.util.Objects;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import org.lwjgl.glfw.GLFW;
 
 /** 天际随身听。选歌、播放和全部个人设置都在这里，只影响自己。 */
 final class WalkmanScreen extends DeviceScreen {
@@ -32,6 +35,11 @@ final class WalkmanScreen extends DeviceScreen {
     private static Source source = Source.MINE;
     /** 高级设置展开着没有。关掉界面再打开还是老样子。 */
     private static boolean advanced;
+    /** 预设那一行正在问什么：不问、起个名字、要不要删掉。 */
+    private enum Asking { NOTHING, NAME, DELETE }
+    private Asking asking = Asking.NOTHING;
+    private String naming = "";
+    private EditBox nameBox;
     /** 世界广播那一块的高度，音量滑块最宽多少，封面的边长，封面连同右边的空隙。封面和播放键一样高。 */
     private static final int BANNER = 42, VOLUME = 130, SLEEVE = 24, BESIDE = SLEEVE + 8;
     /** 播放键两旁的小按钮有多宽，隔多远，五个按钮一共占多宽。 */
@@ -105,10 +113,19 @@ final class WalkmanScreen extends DeviceScreen {
         tabs(right, y, rightWidth, List.of(Tab.values()), t -> tr("tab." + t.name().toLowerCase(Locale.ROOT)), t -> tab == t, t -> {
             tab = t;
             if (t == Tab.SUBMIT) submit.open();
+            if (asking != Asking.NOTHING) {
+                ask(Asking.NOTHING);
+                return;
+            }
             pane.rows(rows());
             pane.scroll(0);
         });
         y += FIELD_H + TIGHT;
+        nameBox = null;
+        if (asking != Asking.NOTHING) {
+            asking(right, y, rightWidth);
+            y += FIELD_H + TIGHT;
+        }
         pane = place(new RowPane(right, y, rightWidth, foot - y, rows()));
 
         transport(x, bar());
@@ -166,6 +183,7 @@ final class WalkmanScreen extends DeviceScreen {
                     studio.stage().anchor(camera.getYRot(), Mth.clamp(-camera.getXRot(), 0, SkyLayout.MAX_ELEVATION));
                     note(tr("walkman.anchored"));
                 }).hint(tr("walkman.anchor.hint")));
+                out.add(preset());
                 out.add(fonts.row());
                 out.add(letters.row());
                 out.add(rows.menu(this, c.theme));
@@ -174,10 +192,12 @@ final class WalkmanScreen extends DeviceScreen {
                 out.add(rows.of(c.height, "°").hint(tr("walkman.height.hint")));
                 out.add(rows.of(c.sides, "").hint(tr("walkman.sides.hint")));
                 out.add(rows.menu(this, c.below).hint(tr("walkman.below.hint")));
+                out.add(rows.of(c.backing).hint(tr("walkman.backing.hint")));
                 out.add(rows.menu(this, c.sparkle).when(() -> c.dust.get() > 0));
                 out.add(rows.menu(this, c.stars));
                 out.add(Row.heading(tr("group.wings")));
                 out.add(rows.of(c.wings));
+                out.add(rows.menu(this, c.spread).when(c.wings::get).hint(tr("walkman.spread.hint")));
                 out.add(rows.of(c.wingCount, "").when(c.wings::get));
                 out.add(rows.of(c.wingUneven).when(c.wings::get).hint(tr("walkman.uneven.hint")));
                 out.add(rows.of(c.wingFonts).when(c.wings::get).hint(tr("walkman.fonts.hint")));
@@ -185,7 +205,6 @@ final class WalkmanScreen extends DeviceScreen {
                     out.add(rows.of(c.widest, "").hint(tr("walkman.line.hint")));
                     out.add(rows.of(c.curve, "%").hint(tr("walkman.curve.hint")));
                     out.add(rows.of(c.follow, "%").hint(tr("walkman.follow.hint")));
-                    out.add(rows.menu(this, c.spread).when(c.wings::get).hint(tr("walkman.spread.hint")));
                     out.add(rows.of(c.dust, "%"));
                     out.add(rows.of(c.starBrightness, "%"));
                     out.add(rows.of(c.starDensity, "%"));
@@ -233,6 +252,85 @@ final class WalkmanScreen extends DeviceScreen {
         return out;
     }
 
+    // ---- 预设
+
+    private Component presetName() {
+        var p = studio.config().presets;
+        return p.now().isEmpty() ? tr(p.names().isEmpty() ? "preset.empty" : "preset.pick") : p.changed() ? tr("preset.edited", p.now()) : Component.literal(p.now());
+    }
+
+    /** 单子里先是存下的几套，然后是存下现在的样子，最后一项删掉正用着的那套。 */
+    private Row preset() {
+        var p = studio.config().presets;
+        return Row.menu(tr("preset"), () -> new Dropdown.Entry(presetName()), at -> {
+            List<String> names = p.names();
+            List<Dropdown.Entry> entries = new ArrayList<>();
+            for (String name : names) entries.add(new Dropdown.Entry(Component.literal(name)));
+            entries.add(new Dropdown.Entry(tr("preset.add"), null, true));
+            if (!p.now().isEmpty()) entries.add(new Dropdown.Entry(tr("preset.remove", p.now())));
+            drop(at, entries, names.indexOf(p.now()), i -> {
+                if (i < names.size()) wear(names.get(i));
+                else ask(i == names.size() ? Asking.NAME : Asking.DELETE);
+            });
+        }).hint(tr("preset.hint"));
+    }
+
+    private void wear(String name) {
+        var p = studio.config().presets;
+        boolean fonts = p.use(name);
+        String used = tr("preset.used", name).getString();
+        note(used, Ui.SOFT);
+        trouble();
+        if (fonts) studio.sky().restyle(text -> Minecraft.getInstance().execute(() -> note(tr("preset.used.font", used, text))));
+    }
+
+    private void trouble() {
+        String problem = studio.config().presets.problem();
+        if (problem != null) note(problem, Ui.WARN);
+    }
+
+    private void ask(Asking next) {
+        asking = next;
+        // 改过一套以后再存，多半是想更新它。
+        if (next == Asking.NAME) naming = studio.config().presets.now();
+        rebuildWidgets();
+        if (nameBox != null) setFocused(nameBox);
+    }
+
+    /** 面板上面多出来的一行。起名字时是一格输入，删掉之前再问一次。 */
+    private void asking(int x, int y, int w) {
+        var p = studio.config().presets;
+        int no = Math.max(36, font.width(tr("preset.cancel")) + 12);
+        Component yes = tr("preset.delete");
+        int wide = Math.max(44, Math.max(font.width(tr("preset.save")), Math.max(font.width(tr("preset.replace")), font.width(yes))) + 12), room = w - no - wide - 2 * TIGHT;
+        if (asking == Asking.NAME) {
+            nameBox = input(x, y, room, tr("preset.name"), Presets.LONGEST, naming, text -> naming = text);
+            button(x + room + TIGHT, y, wide, Component.empty(), this::keep).label(() -> tr(p.names().contains(Presets.clean(naming)) ? "preset.replace" : "preset.save")).when(() -> !Presets.clean(naming).isEmpty());
+        } else {
+            String question = tr("preset.sure", p.now()).getString();
+            only((g, mx, my, t) -> Ui.clipped(g, font, question, x + 2, y + 4, room - 4, Ui.TEXT));
+            button(x + room + TIGHT, y, wide, yes, () -> {
+                String name = p.now();
+                p.remove(name);
+                note(tr("preset.deleted", name));
+                trouble();
+                ask(Asking.NOTHING);
+            });
+        }
+        button(x + w - no, y, no, tr("preset.cancel"), () -> ask(Asking.NOTHING));
+    }
+
+    private void keep() {
+        try {
+            note(tr("preset.saved", studio.config().presets.save(naming)));
+            trouble();
+        } catch (IllegalArgumentException e) {
+            note(e.getMessage(), Ui.WARN);
+            return;
+        }
+        ask(Asking.NOTHING);
+    }
+
     /** 不常用的几行收在“高级设置”下面。返回现在是不是展开着。 */
     private boolean fold(List<Row> out) {
         int at = out.size();
@@ -264,6 +362,16 @@ final class WalkmanScreen extends DeviceScreen {
 
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
+        if (asking != Asking.NOTHING && !dropped()) {
+            if (key == GLFW.GLFW_KEY_ESCAPE) {
+                ask(Asking.NOTHING);
+                return true;
+            }
+            if (nameBox != null && nameBox.isFocused() && (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER)) {
+                keep();
+                return true;
+            }
+        }
         return source == Source.ONLINE && online.key(key) || super.keyPressed(key, scan, modifiers);
     }
 

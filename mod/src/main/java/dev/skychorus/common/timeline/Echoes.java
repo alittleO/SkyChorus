@@ -43,7 +43,7 @@ final class Echoes {
     private static final int RINGS = 2;
 
     /**
-     * 三种排布各自的取舍。
+     * 几种排布各自的取舍。
      *
      * @param pad     量两个词碰没碰到时，左右一共多留几个字宽
      * @param graze   边缘可以交错多少，以较小那个词的字高为 1
@@ -53,13 +53,15 @@ final class Echoes {
      * @param cover   有虚影垫在背后时有多可取
      * @param cling   挨着别的清晰词时有多可取
      * @param pace    出词的间隔，1 为照着词数来
+     * @param away    比平常多离开主句多少度
      */
-    private record Taste(float pad, float graze, float ring, int far, int replies, int cover, int cling, float pace) {
+    private record Taste(float pad, float graze, float ring, int far, int replies, int cover, int cling, float pace, float away) {
         static Taste of(Spread spread) {
             return switch (spread) {
-                case APART -> new Taste(0.5f, 0, 8, 3, 1, 3, 0, 1);
-                case LAYERED -> new Taste(0, 0.2f, 6, 4, 2, 4, 0, 1);
-                case TIGHT -> new Taste(0, 0.45f, 3, 6, 3, 4, 3, 0.72f);
+                case APART -> new Taste(0.5f, 0, 8, 3, 1, 3, 0, 1, 0);
+                case LAYERED -> new Taste(0, 0.2f, 6, 4, 2, 4, 0, 1, 0);
+                case TIGHT -> new Taste(0, 0.45f, 3, 6, 3, 4, 3, 0.72f, 0);
+                case FAINT -> new Taste(0.5f, 0, 8, 3, 1, 0, 0, 1, 4);
             };
         }
     }
@@ -90,9 +92,11 @@ final class Echoes {
     }
 
     private final List<Flight> flights = new ArrayList<>();
+    /** 只当底纹时，一个词最浓到几成，虚化从多少起，再加上原来的几成。 */
+    private static final float HAZE = 0.25f, HAZE_SOFT = 0.9f, HAZE_MORE = 0.7f;
     private final Taste taste;
     private final int widest, panel;
-    private final boolean faces;
+    private final boolean faces, faint;
 
     /**
      * @param count 每侧最多同时有几个词
@@ -106,7 +110,9 @@ final class Echoes {
         this.widest = widest;
         this.panel = panel;
         this.faces = faces;
+        faint = spread == Spread.FAINT;
         taste = Taste.of(spread);
+        if (faint && count > 0) count = Math.max(Math.min(count, 2), Math.round(count * 0.45f));
         if (count <= 0) return;
         int usual = Math.round(LIFE * taste.pace / count);
         long[] free = new long[2];
@@ -160,7 +166,7 @@ final class Echoes {
         }
         if (count >= RICH) {
             aside(size);
-            veils(lines, count / VEILED, size);
+            if (!faint) veils(lines, count / VEILED, size);
         }
         flights.sort((a, b) -> Long.compare(a.born, b.born));
     }
@@ -339,7 +345,7 @@ final class Echoes {
         long until = born + (far ? LIFE / 3 : life);
         float bearing = Math.min(88, LANES[way % LANES.length] + 15 * (chance(born, 9) - 0.5f));
         float focus = FOCUS + VARIED * other, ghost = ghost(text, focus, seed, size);
-        float from = clear(bearing, lines, index, until, text, START, size) + taste.ring * (0.7f * seed + ring);
+        float from = clear(bearing, lines, index, until, text, START, size) + taste.away + taste.ring * (0.7f * seed + ring);
         float reach = clear(bearing, lines, index, until, text, ghost, size) - from;
         float travel = far ? Math.min(50 + 26 * other, FARTHEST - Math.max(0, bearing - 66) - from) : 6 + 6 * other;
         return new Flight(text, born, life, side == 0 ? -bearing : bearing, from, Math.max(travel, reach), focus, ghost, seed, false);
@@ -408,7 +414,8 @@ final class Echoes {
             if (ms - f.born >= f.life) continue;
             float t = (ms - f.born) / (float)f.life;
             Echo e = still ? still(f, t) : moving(f, t);
-            out.add(new Echo(e.text(), e.bearing(), e.distance(), e.scale(), e.blur(), e.alpha(), e.hue(), panel, face(f)));
+            float alpha = faint ? HAZE * Math.min(1, e.alpha() / 0.45f) : e.alpha(), blur = faint ? HAZE_SOFT + HAZE_MORE * e.blur() : e.blur();
+            out.add(new Echo(e.text(), e.bearing(), e.distance(), e.scale(), blur, alpha, e.hue(), panel, face(f)));
         }
         out.sort(Comparator.comparingDouble(e -> -e.blur()));
         return out;

@@ -5,12 +5,14 @@ in vec2 texCoord;
 in vec4 style;
 in vec3 color3;
 in float veil;
+in vec2 heat;
 uniform mat4 viewProjection;
 uniform vec2 viewport;
 out vec2 uv;
 flat out vec4 info;
 flat out vec3 tint;
 out float shown;
+flat out vec2 hot;
 
 void main() {
     // 只取方向，齐次坐标为 0。走动和视角晃动里的平移不会让远处的字漂移。
@@ -22,4 +24,5 @@ void main() {
     info = style;
     tint = color3;
     shown = veil;
+    hot = heat;
 }

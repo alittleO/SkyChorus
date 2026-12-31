@@ -41,14 +41,18 @@ public final class SongTimeline {
      */
     public enum Below { NEXT, TRANSLATION, SMART, OFF }
 
-    /** 回响词怎样排在两翼。APART 尽量互不相碰，LAYERED 自然叠影，相邻的词允许边缘轻轻交错，TIGHT 收得更拢，成簇地交错。 */
-    public enum Spread { APART, LAYERED, TIGHT }
+    /**
+     * 回响词怎样排在两翼。APART 尽量互不相碰，LAYERED 自然叠影，相邻的词允许边缘轻轻交错，TIGHT 收得更拢，成簇地交错。
+     * FAINT 只当底纹：约四分之一的词，离主句更远，又淡又柔。
+     */
+    public enum Spread { APART, LAYERED, TIGHT, FAINT }
 
     /** 字顶光效的样子。DUST 是一粒粒散开的星尘，GLIMMER 是微芒，从字顶升起的一根根细短的光，尾巴碎成闪点。 */
     public enum Sparkle { DUST, GLIMMER }
 
     /**
      * @param credits 显示词曲、编曲等说明行
+     * @param backing 显示圆括号里的伴唱
      * @param below   主句下方的小字
      * @param still   减少动态效果。不舒展、不漂移、没有字顶光效
      * @param wings   主句两边各最多同时有几个回响词，0 为关闭
@@ -61,10 +65,10 @@ public final class SongTimeline {
      * @param uneven  回响词时多时少，wings 是最多的时候
      * @param faces   每个回响词各用一款字体
      */
-    public record Options(boolean credits, Below below, boolean still, int wings, float size, float dust, Sparkle sparkle, Spread spread, int widest, int sides, boolean uneven, boolean faces) {
+    public record Options(boolean credits, boolean backing, Below below, boolean still, int wings, float size, float dust, Sparkle sparkle, Spread spread, int widest, int sides, boolean uneven, boolean faces) {
         public static final Options DEFAULT = new Options(true, Below.NEXT, false, 6, 0.55f);
         public Options(boolean credits, Below below, boolean still, int wings, float size, float dust, Sparkle sparkle, Spread spread, int widest) {
-            this(credits, below, still, wings, size, dust, sparkle, spread, widest, 1, false, false);
+            this(credits, true, below, still, wings, size, dust, sparkle, spread, widest, 1, false, false);
         }
         public Options(boolean credits, Below below, boolean still, int wings, float size) { this(credits, below, still, wings, size, 1, Sparkle.DUST, Spread.LAYERED, 24); }
     }
@@ -78,7 +82,8 @@ public final class SongTimeline {
     public SongTimeline(Lyrics lyrics, Show show) { this(lyrics, show, Options.DEFAULT); }
 
     public SongTimeline(Lyrics lyrics, Show show, Options options) {
-        lines = options.credits ? lyrics.lines() : lyrics.lines().stream().filter(l -> !l.credit()).toList();
+        List<Line> all = options.backing ? lyrics.lines() : lyrics.leadOnly();
+        lines = options.credits ? all : all.stream().filter(l -> !l.credit()).toList();
         this.show = show;
         this.options = options;
         // 一面要排几十毫秒，几面同时排。
@@ -102,7 +107,7 @@ public final class SongTimeline {
             alpha *= stay;
             if (alpha <= 0 || leave >= 1) continue;
             float phase = phase(line, ms);
-            cues.add(new Cue(line.text(), rise, leave, alpha, phase, line.words().isEmpty() ? guessed(line, ms) : sung(line, ms), tone(i), line.words().isEmpty()));
+            cues.add(new Cue(line.text(), rise, leave, alpha, phase, reach(line, ms), tone(i), line.words().isEmpty(), options.still ? 0 : voice(line, ms)));
             if (translated(line) && rise > 0) {
                 float shown = Curves.smooth((ms - line.startMs()) / (float)SLOT_FADE) * stay;
                 if (follows(i + 1)) shown *= 1 - Curves.smooth((ms - appear(i + 1) + SLOT_FADE) / (float)SLOT_FADE);
@@ -191,10 +196,15 @@ public final class SongTimeline {
         int i = current(ms);
         if (i < 0) return null;
         Line line = lines.get(i);
+        float leave = i + 1 < lines.size() ? rise(i + 1, ms) : 0;
+        float alpha = voice(line, ms) * (1 - Scene.gone(leave));
+        return alpha <= 0 ? null : new Glow(line.text(), Math.min(reach(line, ms), line.text().length()), phase(line, ms), alpha * Math.min(1.5f, options.dust), tone(i));
+    }
+
+    /** 这一刻嗓音有多足。开口时很快起来，字与字之间稍长的停顿里慢慢落下去。 */
+    private static float voice(Line line, long ms) {
         long from = line.startMs(), to = from + span(line);
-        float at = guessed(line, ms);
         if (!line.words().isEmpty()) {
-            at = sung(line, ms);
             // 前后相接的字算作一口气唱完的一段。
             from = to = Long.MIN_VALUE / 2;
             for (Word w : line.words()) {
@@ -203,9 +213,7 @@ public final class SongTimeline {
                 to = Math.max(to, w.endMs());
             }
         }
-        float leave = i + 1 < lines.size() ? rise(i + 1, ms) : 0;
-        float alpha = Curves.smooth((ms - from) / 250f) * (1 - Curves.smooth((ms - to) / 450f)) * (1 - Scene.gone(leave));
-        return alpha <= 0 ? null : new Glow(line.text(), Math.min(at, line.text().length()), phase(line, ms), alpha * Math.min(1.5f, options.dust), tone(i));
+        return Curves.smooth((ms - from) / 150f) * (1 - Curves.smooth((ms - to) / 450f));
     }
 
     /**
@@ -288,6 +296,9 @@ public final class SongTimeline {
         long whole = line.endMs() - line.startMs();
         return Math.max(1, Math.min(Math.max(whole / 2, whole - TRANSITION), (long)(GUESS * (2 + Phrases.width(line.text())))));
     }
+
+    /** 唱到第几个字。 */
+    private static float reach(Line line, long ms) { return line.words().isEmpty() ? guessed(line, ms) : sung(line, ms); }
 
     /** 没有逐字时间时，估计唱到第几个字。 */
     private static float guessed(Line line, long ms) { return Math.clamp((ms - line.startMs()) / (float)span(line), 0f, 1f) * line.text().length(); }

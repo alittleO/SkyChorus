@@ -4,19 +4,22 @@ import static dev.skychorus.client.debug.SkyCommands.say;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import dev.skychorus.client.config.Config;
 import dev.skychorus.client.config.Setting;
 import dev.skychorus.client.config.Setting.Range;
 import dev.skychorus.client.sky.SkyRenderer;
 import dev.skychorus.common.Told;
+import java.util.Locale;
+import java.util.function.UnaryOperator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 
-/** 查看和修改设置。只在本机生效，改完立即写进 config.json。 */
+/** 查看和修改设置，存下和切换预设。只在本机生效，改完立即写进文件。 */
 public final class ConfigCommands {
     private final Config config;
     private final SkyRenderer sky;
@@ -41,9 +44,58 @@ public final class ConfigCommands {
         }));
         root.then(Commands.literal("reload").executes(c -> {
             config.load();
+            config.presets.reload();
             return changed(c, Told.say("config.read", config.file().getFileName()));
         }));
-        dispatcher.register(Commands.literal("skychorus").then(root));
+        var presets = Commands.literal("preset").executes(this::presets)
+                .then(Commands.literal("save").then(name().executes(c -> preset(c, name -> Told.say("preset.saved", config.presets.save(name))))))
+                .then(Commands.literal("use").then(name().executes(this::use)))
+                .then(Commands.literal("delete").then(name().executes(c -> preset(c, name -> {
+                    config.presets.remove(name);
+                    return Told.say("preset.deleted", name);
+                }))));
+        dispatcher.register(Commands.literal("skychorus").then(root).then(presets));
+    }
+
+    /** 预设的名字，按已经打的几个字补全。 */
+    private RequiredArgumentBuilder<CommandSourceStack, String> name() {
+        return Commands.argument("name", StringArgumentType.greedyString()).suggests((c, b) -> {
+            for (String name : config.presets.names()) if (name.toLowerCase(Locale.ROOT).startsWith(b.getRemainingLowerCase())) b.suggest(name);
+            return b.buildFuture();
+        });
+    }
+
+    private int presets(CommandContext<CommandSourceStack> context) {
+        var names = config.presets.names();
+        say(context, names.isEmpty() ? Told.say("preset.none") : Told.say("preset.list", config.presets.file()));
+        for (String name : names) {
+            String tail = !name.equals(config.presets.now()) ? "" : Told.say("brackets", Told.say(config.presets.changed() ? "preset.changed" : "preset.now"));
+            context.getSource().sendSuccess(() -> Component.literal("  " + name + tail).withStyle(style ->
+                    style.withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/skychorus preset use " + name))), false);
+        }
+        return names.size();
+    }
+
+    private int use(CommandContext<CommandSourceStack> context) {
+        boolean[] fonts = new boolean[1];
+        int done = preset(context, name -> {
+            fonts[0] = config.presets.use(name);
+            return Told.say("preset.used", name);
+        });
+        if (fonts[0]) sky.restyle(report -> Minecraft.getInstance().execute(() -> say(context, report)));
+        return done;
+    }
+
+    private int preset(CommandContext<CommandSourceStack> context, UnaryOperator<String> work) {
+        try {
+            say(context, work.apply(StringArgumentType.getString(context, "name").strip()));
+        } catch (IllegalArgumentException e) {
+            say(context, e.getMessage());
+            return 0;
+        }
+        String problem = config.presets.problem();
+        if (problem != null) say(context, problem);
+        return 1;
     }
 
     private int list(CommandContext<CommandSourceStack> context) {

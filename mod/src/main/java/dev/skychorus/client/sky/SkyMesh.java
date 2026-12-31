@@ -16,8 +16,8 @@ import java.util.List;
 
 /** 把一刻画面变成顶点。只做算术，不碰显卡和游戏对象，可以单测。 */
 final class SkyMesh {
-    /** 位置 3，像素偏移 2，纹理坐标 2，样式 4（类别、不透明度、暖色、高光到达的横坐标或虚化半径。星尘的后两项是面片与芯子之比、星芒的强弱（微芒尾巴上的碎点另加 2），微芒的是有多高、亮光跑到几成高），颜色 3。 */
-    static final int STRIDE = 15;
+    /** 位置 3，像素偏移 2，纹理坐标 2，样式 4（类别、不透明度、暖色、高光到达的横坐标或虚化半径。星尘的后两项是面片与芯子之比、星芒的强弱（微芒尾巴上的碎点另加 2），微芒的是有多高、亮光跑到几成高），颜色 3，露出多少 1，正在唱的字有多亮、亮在哪个横坐标 2。 */
+    static final int STRIDE = 17;
     /** 清晰的字分三次画：先是整行的护字晕，再是双数和单数的字。其余是星点、虚化的字、星尘、微光、微芒。 */
     static final int HALO = -2, ODD = -1, TEXT = 0, STAR = 1, SOFT = 2, MOTE = 3, GLOW = 4, BAR = 5;
     /** 每个字约 7 度。十个字的主句约占 16:9、70 度视野宽度的一半。行距是字高的倍数。 */
@@ -34,6 +34,8 @@ final class SkyMesh {
     private static final float LOOSE = 115;
     private static final float LIFT = 0.115f, SOFT_EDGE = 0.6f, SKIRT = 0.35f;
     static final float PREVIEW_SCALE = 0.5f, PREVIEW_GAP = 0.0435f, PREVIEW_ALPHA = 0.66f, PREVIEW_DAYLIGHT = 0.94f;
+    /** 下一句的预告比主句里还没唱到的字更淡一些，译文照上面的来。 */
+    static final float NEXT_ALPHA = 0.46f, NEXT_DAYLIGHT = 0.74f;
     /**
      * 主句最后一行停在锚点上方一点，多出的行往上长，预告因此总在同一处等着。
      * 按初始仰角 12 度算，两行的预告也不会沉到平坦的地平线以下。
@@ -48,6 +50,8 @@ final class SkyMesh {
     private static final float SOFTEST = 7;
     /** 每个字往两旁多取这么多字宽，伸到邻字上方的笔画才不会被切掉。 */
     private static final float OVERHANG = 0.35f;
+    /** 下面几行字顶的星尘最高只升这么多字高，贴着自己这一行，不挤到上一行的字脚下。 */
+    static final float LOW = 0.13f;
     /** 微芒四周留给光晕的宽度，以它底部的半宽为单位。 */
     static final float REACH = 3.2f;
     /** 微芒的尾巴约拖多长，字高的倍数。 */
@@ -283,7 +287,7 @@ final class SkyMesh {
     }
 
     /**
-     * 一粒星尘。从字顶冒出来，停在原处缓缓升高。唱的位置一直往前走，留下的光点就在左上方拖成一道细碎的尾迹。长音里升得更缓，散得更宽。
+     * 一粒星尘。从字顶冒出来，停在原处缓缓升高，一秒上下就散，尾迹只有短短一截，总在正唱着的字旁边。长音里升得更缓，散得更宽。
      * 每粒各闪各的，闪到最亮时露出细细的十字光。大小跟着字走，字小时也还是一粒一粒的。
      */
     private void dust(View view, Mote mote, TextBlock block, float fade) {
@@ -292,22 +296,23 @@ final class SkyMesh {
         float age = mote.age(), hold = mote.hold(), lived = mote.seconds();
         float a = part(mote, 13), b = part(mote, 29), c = part(mote, 53), d = part(mote, 97), turn = 6.28f * d;
         // 同一刻冒出的几粒一开始就散在一个字的宽度里，不会挤成一团。
-        float drift = (0.36f + 0.45f * hold) * (2 * a - 1) * (0.80f + 0.20f * Math.min(1, lived * 1.6f)) - 0.09f * lived
+        boolean under = row > 0;
+        float drift = (0.36f + 0.45f * hold) * (under ? 1.5f : 1) * (2 * a - 1) * (0.80f + 0.20f * Math.min(1, lived * 1.6f)) - 0.09f * lived
                 + 0.05f * Math.min(1, lived * 2) * (float)Math.sin(lived * (2.4f + 2 * c) + turn);
-        float rise = 0.05f + 0.22f * c + (0.34f + 0.46f * b) * lived * (1 - 0.14f * lived) * (1 - 0.35f * hold);
-        // 下面几行夹在两行字中间，越往上升得越慢，碰不到上一行。
-        if (row > 0) rise = (UNDER - 0.53f) * (1 - (float)Math.exp(-rise / (UNDER - 0.53f)));
+        float rise = 0.04f + 0.18f * c + (0.28f + 0.40f * b) * lived * (1 - 0.14f * lived) * (1 - 0.35f * hold);
+        // 下面几行夹在两行字中间，压得低低的，改往两旁散开。
+        if (under) rise = LOW * (1.4f * d - 0.4f) * (1 - (float)Math.exp(-rise / LOW));
         float glint = (float)Math.pow(Math.max(0, Math.sin(lived * (6.5f + 5.5f * a) + turn)), 5);
         // 冒出来时由小变大，散去时越来越小，而不是由淡变浓再变淡，否则会夹着一片片灰圆点。
         float grown = Math.min(1, lived * 11), left = 1 - age * age, alpha = Math.min(1, 4 * grown) * Math.min(1, 3 * left) * (0.86f + 0.14f * glint) * mote.alpha() * fade;
         if (alpha < 0.004f) return;
-        boolean spark = b < 0.11f;
+        boolean spark = b < 0.11f && !under;
         float core = Math.max(0.9f * view.height / 1080f, glyph * view.size * view.focal * (0.030f + 0.024f * c * c)
-                * (spark ? 1.25f : 1) * (1 + 0.2f * view.daylight) * (0.85f + 0.4f * glint) * (0.35f + 0.65f * left) * (0.4f + 0.6f * grown));
+                * (spark ? 1.25f : under ? 0.8f : 1) * (1 + 0.2f * view.daylight) * (0.85f + 0.4f * glint) * (0.35f + 0.65f * left) * (0.4f + 0.6f * grown));
         float reach = spark ? 9 : 5;
         tint(spark(view, mote.tone(), mote.at(), hold, block));
         Direction spot = dome.at((head(block, mote.at(), mote.phase(), view.widest) + glyph * drift) * view.size, (top + glyph * rise) * view.size, middle * view.size);
-        quad(spot, spot, spot, spot, core * reach, -1, -1, 1, 1, MOTE, alpha, reach, spark ? 0.45f + 0.55f * glint : 0.75f * glint);
+        quad(spot, spot, spot, spot, core * reach, -1, -1, 1, 1, MOTE, alpha, reach, spark ? 0.45f + 0.55f * glint : (under ? 0.4f : 0.75f) * glint);
     }
 
     /** 由它的 seed 得到几个互不相干的散布值。 */
@@ -326,7 +331,7 @@ final class SkyMesh {
         TextBlock block = g.block();
         float rise = cue.rise(), scale = PREVIEW_SCALE + (1 - PREVIEW_SCALE) * rise;
         // 正午天色亮，小字要更实一些才读得到。
-        float small = PREVIEW_ALPHA + (PREVIEW_DAYLIGHT - PREVIEW_ALPHA) * view.daylight;
+        float dark = cue.sung() < 0 ? PREVIEW_ALPHA : NEXT_ALPHA, bright = cue.sung() < 0 ? PREVIEW_DAYLIGHT : NEXT_DAYLIGHT, small = dark + (bright - dark) * view.daylight;
         float alpha = cue.alpha() * (small + (1 - small) * rise) * (1 - cue.leave()) * g.fade();
         if (alpha < 0.004f) return;
         // 第一行到最后一行的中心相隔 span。预告上沿对齐，主句最后一行对齐。
@@ -357,16 +362,21 @@ final class SkyMesh {
                 float left = block.x()[block.rowStarts()[row]], right = block.rightEdge()[block.end(row) - 1];
                 lit += LOOSE / block.width() * Math.clamp(2 * (lit * block.width() - left) / Math.max(1, right - left) - 1, -1, 1);
             }
+            // 刚唱到的地方最亮。换到下一行以后，上一行末尾的亮光顺着往外走，不会一下子熄掉。
+            int first = block.rowStarts()[row], now = Math.clamp((int)cue.sung(), 0, block.text().length() - 1), on = block.rowOf(now);
+            heat = worded && on >= row ? cue.voice() * rise : 0;
+            heatAt = (block.x()[now] + (block.rightEdge()[now] - block.x()[now]) * Math.min(1, cue.sung() - now)
+                    + (on > row ? block.rightEdge()[block.end(row) - 1] - block.x()[block.rowStarts()[on]] : 0)) / block.width();
             float gap = block.gap(row, cue.phase(), view.widest), zoom = PIXEL * scale * view.size;
             Surface surface = (a, b) -> dome.at(a, b, line);
             int end = block.end(row);
-            for (int at = block.rowStarts()[row], to; at < end; at = to) {
+            for (int at = first, to; at < end; at = to) {
                 for (to = at + 1; to < end && block.unit()[to] == block.unit()[at]; ) to++;
                 float left = block.x()[at], right = block.rightEdge()[to - 1], move = block.shift(at, row, gap) - block.width() / 2f;
                 if (right <= left) continue;
                 // 唱过的部分是带主题色的暖白，沿着句子慢慢换颜色。没唱到的底色始终干净。
                 tint(Palette.mix(WARM, flow(cue.tone(), at / (float)block.text().length()), 0.68f));
-                boolean opening = at == block.rowStarts()[row], closing = to == end || block.rightEdge()[end - 1] <= right;
+                boolean opening = at == first, closing = to == end || block.rightEdge()[end - 1] <= right;
                 float a = left, b = right, from0, to0;
                 if (kind == HALO) {
                     // 晕要连成一片，所以每一格连同两旁张开的空隙一起铺满。
@@ -387,6 +397,7 @@ final class SkyMesh {
             }
         }
         veilLow = veilHigh = 1;
+        heat = heatAt = 0;
     }
 
     private void point(Direction d, float radius, int kind, float alpha) {
@@ -423,6 +434,8 @@ final class SkyMesh {
     private float red, green, blue;
     /** 之后几个面片的下沿和上沿露出多少。小于 0 看不见，大于 1 全露出来，中间由着色器过渡。 */
     private float veilLow = 1, veilHigh = 1;
+    /** 之后几个面片上正在唱的字有多亮，亮在字形图的哪个横坐标。 */
+    private float heat, heatAt;
 
     /** 之后几个面片的颜色。 */
     private void tint(int rgb) {
@@ -452,6 +465,7 @@ final class SkyMesh {
         d[i + 7] = kind; d[i + 8] = alpha; d[i + 9] = warm; d[i + 10] = lit;
         d[i + 11] = red; d[i + 12] = green; d[i + 13] = blue;
         d[i + 14] = veil;
+        d[i + 15] = heat; d[i + 16] = heatAt;
         size = i + STRIDE;
     }
 }

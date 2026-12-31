@@ -149,6 +149,27 @@ public record Palette(int wing, int other, int dust, int star) {
         return c[1] >= 0.32f || c[2] > 0.86f ? rgb : rgb(c[0], 0.32f, c[2]);
     }
 
+    /** 日出日落时的朝霞，和白天的蓝天。只取大概，用来避开相近的颜色。 */
+    private static final int GLOWING = 0xE9A070, CLEAR = 0x9CC4F2;
+    /** 天是暖的就往冷白里让，天是蓝的就往暖白里让。 */
+    private static final int COOL = 0xFAF6FF, MILD = 0xFFF6E6;
+    /** 色相相隔这么近时才让，最多让几成。 */
+    private static final float ALIKE = 0.16f, YIELD = 0.78f;
+
+    /** 和此刻天色相近的颜色提亮一些、换到冷暖的另一头，免得唱过的字化进朝霞或蓝天里。 */
+    Palette against(float dawn, float daylight) {
+        if (dawn <= 0 && daylight <= 0) return this;
+        return new Palette(against(wing, dawn, daylight), against(other, dawn, daylight), against(dust, dawn, daylight), star);
+    }
+
+    private static int against(int rgb, float dawn, float daylight) { return apartFrom(apartFrom(rgb, GLOWING, COOL, dawn), CLEAR, MILD, daylight); }
+
+    private static int apartFrom(int rgb, int sky, int to, float strength) {
+        float[] c = hsl(rgb);
+        // 近乎无色的字不会和天色混在一起。
+        return mix(rgb, to, YIELD * strength * Math.clamp(1 - apart(c[0], hsl(sky)[0]) / ALIKE, 0f, 1f) * Math.min(1, c[1] / 0.25f));
+    }
+
     /** 主色另一边的邻近色，和 other 正好相对。 */
     int beyond() {
         float[] c = hsl(wing);

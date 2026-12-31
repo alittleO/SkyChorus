@@ -427,6 +427,52 @@ public class SkyMeshTest {
         }
         assertEquals(SkyMesh.PREVIEW_ALPHA, alpha[0], 1e-5);
         assertTrue("正午更实", alpha[1] > 0.9f);
+        // 下一句的预告不能比主句里还没唱到的字更亮，不然看着像是先唱下面那行。
+        assertEquals(SkyMesh.NEXT_ALPHA, build(new Scene(List.of(new Cue("树影沿着台阶", 0, 0, 1, 0, 0)), 0, 0), 1, 0)[8], 1e-5);
+    }
+
+    /** 正在唱的字在哪里、有多亮，写在主句的每个面片上。换行以后上一行末尾的亮光往外走，不在原处熄掉，也不照到还没唱的那行。 */
+    @Test
+    public void theBrightSpotFollowsTheVoiceAcrossRows() {
+        String s = "晚风把整个|操场吹成了海";
+        var block = glyphs(s, -1).block();
+        for (float sung : new float[] {1.5f, 4.9f, 6.5f}) {
+            float[] d = build(new Scene(List.of(new Cue(s, 1, 0, 1, 0, sung, 0, false, 0.8f)), 0, 0), 1, 0);
+            int now = (int)sung, on = block.rowOf(now);
+            float front = (block.x()[now] + (block.rightEdge()[now] - block.x()[now]) * (sung - now)) / block.width();
+            boolean first = false, second = false;
+            for (int i = 0; i < d.length; i += SkyMesh.STRIDE) {
+                // 按纹理的纵坐标分得出是哪一行。
+                int row = d[i + 6] <= 0.5f ? 0 : 1;
+                if (d[i + 15] == 0) {
+                    assertEquals("只有还没唱到的那行不亮", 1, row);
+                    assertEquals(0, on);
+                    continue;
+                }
+                assertEquals(0.8f, d[i + 15], 1e-5);
+                if (row == on) assertEquals(front, d[i + 16], 1e-4);
+                else assertTrue("上一行的亮光走到了外面", d[i + 16] > block.rightEdge()[4] / block.width());
+                first |= row == 0;
+                second |= row == 1;
+            }
+            assertTrue(first && second == (on == 1));
+        }
+        for (float v : heats(new Cue(s, 1, 0, 1, 0, -1, 0, false, 0.8f))) assertEquals("译文没有正在唱的字", 0, v, 0);
+        for (float v : heats(new Cue(s, 1, 0, 1, 0, 2, 0, false))) assertEquals("没在唱时稳稳的", 0, v, 0);
+    }
+
+    private static float[] heats(Cue cue) {
+        float[] d = build(new Scene(List.of(cue), 0, 0), 1, 0), out = new float[d.length / SkyMesh.STRIDE];
+        for (int i = 0; i < out.length; i++) out[i] = d[i * SkyMesh.STRIDE + 15];
+        return out;
+    }
+
+    @Test
+    public void dawnIsOnlyWhenTheSunIsLow() {
+        for (float t : new float[] {0.25f, 0.75f}) assertTrue("日落日出 " + t, SkyLayout.dawn(t) > 0.9f);
+        assertEquals("正午", 0, SkyLayout.dawn(0), 1e-6);
+        assertEquals("午夜", 0, SkyLayout.dawn(0.5f), 1e-6);
+        for (float t = 0; t < 1; t += 0.001f) assertTrue("没有突变 " + t, Math.abs(SkyLayout.dawn(t) - SkyLayout.dawn(t + 0.001f)) < 0.09f);
     }
 
     @Test
@@ -547,6 +593,29 @@ public class SkyMeshTest {
             assertTrue("星尘也不顶进去", plane.locate(new Direction(d[0], d[1], d[2]))[1] < under);
         }
         assertTrue("仍然看得出是一根 " + tallest, tallest > 0.07f * SkyMesh.GLYPH);
+    }
+
+    /** 第二行的星尘压在自己这一行的字顶附近，高低还有参差，往两旁散得比第一行开，也不带星芒。 */
+    @Test
+    public void dustOnLowerRowsKeepsLowAndSpreadsSideways() {
+        var plane = SkyLayout.plane(YAW, ELEVATION);
+        String s = "晚风把整个|操场吹成了海";
+        float[][] low = new float[2][], wide = new float[2][];
+        for (int row = 0; row < 2; row++) {
+            low[row] = new float[] {9, -9};
+            wide[row] = new float[] {9, -9};
+            for (int i = 0; i < 60; i++) {
+                float[] d = build(new Scene(List.of(), List.of(), List.of(new Scene.Mote(s, row == 0 ? 2.5f : 8.5f, 0, 0.7f, 0, (i * 0.618f) % 1, 1, false)), 0, 0), 1, 0);
+                float[] p = plane.locate(new Direction(d[0], d[1], d[2]));
+                float y = (p[1] - SkyMesh.BASE) / SkyMesh.GLYPH - (row == 0 ? SkyMesh.ROW_PITCH : 0) - 0.5f, x = p[0] / SkyMesh.GLYPH;
+                low[row] = new float[] {Math.min(low[row][0], y), Math.max(low[row][1], y)};
+                wide[row] = new float[] {Math.min(wide[row][0], x), Math.max(wide[row][1], x)};
+                if (row == 1) assertEquals("没有长长的星芒", 5, d[9], 0);
+            }
+        }
+        assertTrue("升得很低 " + low[1][1], low[1][1] <= SkyMesh.LOW + 1e-3f && low[0][1] > 2 * low[1][1]);
+        assertTrue("高低不齐，不排成一条直线 " + (low[1][1] - low[1][0]), low[1][1] - low[1][0] > 0.1f);
+        assertTrue("散得更开", wide[1][1] - wide[1][0] > 1.2f * (wide[0][1] - wide[0][0]));
     }
 
     @Test

@@ -76,7 +76,7 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
     /** 无光影时云画在字的后面。被云盖住的地方要等云画完再补一遍。 */
     private boolean behindClouds;
     private DepthSource beforeClouds;
-    private float daylight;
+    private float daylight, dawn;
 
     /** 世界广播建议的星空模式。为 null 时用自己的设置。 */
     private Config.Stars starsGuide;
@@ -208,7 +208,7 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
     }
 
     private SongTimeline timeline(Track track) {
-        return track.timeline(new Options(config.credits.get(), config.below.get(), config.calm.get(),
+        return track.timeline(new Options(config.credits.get(), config.backing.get(), config.below.get(), config.calm.get(),
                 config.wings.get() ? config.wingCount.get() : 0, size(), config.dust.part(), config.sparkle.get(), config.spread.get(), widest(),
                 config.sides.get(), config.wingUneven.get(), config.wingFonts.get()));
     }
@@ -304,7 +304,7 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
             RenderTarget clouds = mc.levelRenderer.getCloudsTarget();
             if (clouds == null) clouds = target;
             painter.draw(mesh, matrix, beforeClouds, null, new DepthSource(clouds.getDepthTextureId(), clouds.width, clouds.height,
-                    1, 1, 1, Told.say("depth.after")), daylight, target.getColorTextureId(), target.width, target.height);
+                    1, 1, 1, Told.say("depth.after")), daylight, dawn, target.getColorTextureId(), target.width, target.height);
         } catch (RuntimeException e) {
             behindClouds = false;
             SkyChorus.LOG.error("[SkyChorus] 云上的字补画失败", e);
@@ -355,12 +355,13 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
         int count = stars() == Config.Stars.OFF ? 0 : Math.round(SkyLayout.STARS * config.starDensity.part());
         Track track = shown;
         daylight = SkyLayout.daylight(level.getTimeOfDay(partial));
+        dawn = SkyLayout.dawn(level.getTimeOfDay(partial));
         glyphs.restyle(style());
         glyphs.measure(widest());
         (track == null ? state.upcoming()
                 : timeline(track).upcoming(Math.round(shownAt), LOOK_AHEAD)).forEach(glyphs::prepare);
         Palette palette = blend.toward(palette(track, level.getTimeOfDay(partial)), System.nanoTime());
-        Palette sung = ink.toward(sung(track, level.getTimeOfDay(partial)), System.nanoTime());
+        Palette sung = ink.toward(sung(track, level.getTimeOfDay(partial)).against(dawn, daylight), System.nanoTime());
         Camera camera = event.getCamera();
         follow.step(state.yaw(), state.elevation(), camera.getYRot(), -camera.getXRot(), config.follow.part(), config.sides.get(), System.nanoTime());
         mesh.build(scene(), glyphs::get, new View(track == null || timeline(track).hasLyrics(),
@@ -369,7 +370,7 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
                 config.starTint.get() ? 0.45f : 0, palette, sung, System.nanoTime() / 1e9 % 3600, target.height, widest(),
                 Math.abs(event.getProjectionMatrix().m11()) * target.height / 2, config.sides.get()));
         matrix.set(event.getProjectionMatrix()).mul(event.getModelViewMatrix());
-        painter.draw(mesh, matrix, route.near(), route.far(), null, daylight, target.getColorTextureId(), target.width, target.height);
+        painter.draw(mesh, matrix, route.near(), route.far(), null, daylight, dawn, target.getColorTextureId(), target.width, target.height);
         glyphs.trim();
     }
 
