@@ -1,0 +1,542 @@
+package dev.skychorus.client.play;
+
+import dev.skychorus.client.audio.Inbox;
+import dev.skychorus.client.audio.SongPlayer;
+import dev.skychorus.client.audio.Speakers;
+import dev.skychorus.client.audio.Track;
+import dev.skychorus.client.config.Config;
+import dev.skychorus.client.depot.Depot;
+import dev.skychorus.client.depot.Parcel;
+import dev.skychorus.client.desktop.Desktop;
+import dev.skychorus.client.lyrics.LyricStore;
+import dev.skychorus.client.online.Online;
+import dev.skychorus.client.online.OnlineSong;
+import dev.skychorus.client.sky.Cover;
+import dev.skychorus.client.sky.SkyRenderer;
+import dev.skychorus.client.station.Follower;
+import dev.skychorus.client.station.Follower.Order;
+import dev.skychorus.client.station.StationClient;
+import dev.skychorus.common.library.LibraryAction;
+import dev.skychorus.common.online.Sources;
+import dev.skychorus.common.song.Song;
+import dev.skychorus.common.station.Aim;
+import dev.skychorus.common.station.Broadcast;
+import dev.skychorus.common.station.SongRef;
+import dev.skychorus.common.station.Target;
+import dev.skychorus.common.timeline.DemoTimeline.Demo;
+import dev.skychorus.server.library.LibraryServer;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * 天空和耳机只有一份，这里决定此刻给谁用：玩家自己的随身听，还是世界广播。
+ * 两边的状态分开存。世界广播来时随身听停在原处，广播结束或玩家否决后从那里接着放。
+ * 跟随电脑播放器也算随身听的一种：声音不在这里，只有天空跟着走，广播来了就先让开。
+ */
+public final class Stage {
+    /** 对世界广播的态度：跟着听、在本机静音、不听广播只用随身听。只影响自己。 */
+    public enum Listen { FOLLOW, MUTED, PERSONAL }
+
+    /** 走出范围或停播时，以及换成另一场广播时，各用多久静下来。 */
+    private static final double LEAVE_MS = 400, SWITCH_MS = 150;
+
+    /** 被广播打断的个人播放。 */
+    private record Bookmark(Song song, Cover cover, double positionMs, long totalMs, boolean paused) {}
+
+    private final SongPlayer songs;
+    private final Program program;
+    private final Desktop desktop;
+    private final Online online;
+    private final SkyRenderer sky;
+    private final Speakers speakers;
+    private final StationClient station;
+    private final Inbox inbox;
+    private final Depot depot;
+    private final Lyricist words;
+    private final LyricStore store;
+
+    private Listen listen = Listen.FOLLOW;
+    /** 只是因为玩家自己点了歌才不听广播。歌一停就恢复跟随。 */
+    private boolean borrowed;
+    private Bookmark bookmark;
+    /** 正在听或正在载入的广播。 */
+    private Broadcast heard;
+    private int turn;
+    private boolean loading;
+    /** 放不了或已经听完的场次，以及当时是第几次改动。 */
+    private final Map<Integer, Integer> skipped = new HashMap<>();
+    private final Follower follower = new Follower();
+    private String trouble;
+    /** 听广播时玩家自己锁定了方位，这一场就按自己的来。 */
+    private boolean locked;
+    private final PlayRequests requests = new PlayRequests();
+
+    public Stage(SongPlayer songs, Desktop desktop, Program program, SkyRenderer sky, Speakers speakers, StationClient station, Inbox inbox, Depot depot, Online online, Lyricist words) {
+        this.songs = songs;
+        this.desktop = desktop;
+        this.program = program;
+        this.online = online;
+        this.sky = sky;
+        this.speakers = speakers;
+        this.station = station;
+        this.inbox = inbox;
+        this.depot = depot;
+        this.words = words;
+        store = words.store();
+        words.connect(track -> online.cache().holds(track.song()), desktop::length);
+        desktop.onSong(this::outside);
+    }
+
+    public Inbox inbox() { return inbox; }
+    /** 听到的位置和世界时钟对得怎么样。 */
+    public Follower follower() { return follower; }
+    /** 正在把广播里的歌凑齐。 */
+    public boolean loading() { return heard != null && loading; }
+    public Listen listen() { return listen; }
+    /** 正在收听的世界广播。没有在听时为 null。 */
+    public Broadcast heard() { return heard; }
+    /** 广播听不到的原因。没有问题时为 null。 */
+    public String trouble() { return trouble; }
+
+    /** 随身听里的那首歌。正在听广播时给出停在原处的那一首，没有时为 null。 */
+    public Song mine() {
+        if (bookmark != null) return bookmark.song;
+        return heard == null && songs.track() != null ? songs.track().song() : null;
+    }
+
+    /** 随身听里正显示的那一首，自己放的或电脑播放器的。没有时为 null。 */
+    private Track shown() { return heard == null ? program.track() : null; }
+
+    /** 随身听那一格写什么。没有歌时为 null。 */
+    public String mineTitle() { return bookmark != null ? bookmark.song.stem() : shown() != null ? shown().name() : null; }
+
+    /** 随身听里这首歌的封面。没有时为 null。 */
+    public Cover mineCover() { return bookmark != null ? bookmark.cover : shown() != null ? shown().cover() : null; }
+
+    /** 随身听停在哪里。正在放时就是真正听到的位置。 */
+    public double mineAt() { return bookmark != null ? bookmark.positionMs : heard == null ? program.positionMs() : 0; }
+
+    /** 随身听里那首歌有多长，没有时为 0。 */
+    public long mineLength() { return bookmark != null ? bookmark.totalMs : shown() != null ? shown().durationMs() : 0; }
+
+    /** 随身听正在放，或者电脑播放器正在放。 */
+    public boolean minePlaying() { return shown() != null && !program.paused(); }
+
+    /** 天上现在跟着的是电脑播放器。 */
+    public boolean outside() { return program.outside(); }
+
+    /** 这时能不能拖进度。电脑播放器自己报进度时，只能在那边拖。 */
+    public boolean seekable() { return heard == null && (songs.track() != null || outside() && desktop.guessed()); }
+
+    public void seek(double ms) {
+        if (outside()) desktop.at(ms);
+        else songs.seek(ms);
+    }
+
+    // ---- 个人随身听
+
+    /** 放收件箱里的一首歌。正有世界广播时，等于玩家选择先听自己的。 */
+    public void play(Song song, Say say) {
+        online.drop();
+        play(song, 0, false, true, say);
+    }
+
+    /** 先取来再放。取过的马上就放。 */
+    public void play(OnlineSong song, Say say) {
+        say.line("正在取 " + song.name());
+        online.fetch(song, got -> play(got, say), say::line);
+    }
+
+    /** 把正在放的这首在线歌存一份到收件箱。 */
+    public void keep(Say say, Runnable done) {
+        Song mine = mine();
+        if (!online.cache().holds(mine)) {
+            say.line("现在放的不是在线取来的歌");
+            return;
+        }
+        online.run(() -> Optional.ofNullable(online.cache().save(mine, inbox.home())), name -> {
+            say.line(name.isPresent() ? "已存进收件箱：" + name.get() : "收件箱里已经有这一首了");
+            done.run();
+        }, reason -> say.line("没有存成，" + reason));
+    }
+
+    /** 开始或不再跟随电脑播放器。自己放着的歌会停下，两边不会一起响。 */
+    public void follow(boolean on, Say say) {
+        if (!on) {
+            desktop.enable(false);
+            settle();
+            say.line("不再跟随电脑播放器");
+            return;
+        }
+        if (Desktop.unsupported() != null) {
+            say.line(Desktop.unsupported());
+            return;
+        }
+        if (requests.stopPersonal()) depot.drop();
+        online.drop();
+        bookmark = null;
+        if (heard == null) songs.stop();
+        desktop.enable(true);
+        borrow();
+        say.line("开始跟随电脑播放器。声音仍由那边出，这里只点亮天空");
+    }
+
+    /** 电脑播放器换了一首。 */
+    private void outside(Track track) {
+        sky.retry();
+        words.outside(track, inbox, desktop.searchable());
+    }
+
+    /** 正有世界广播时点了自己的歌，就先听自己的。 */
+    private void borrow() {
+        if (listen != Listen.FOLLOW || chosen() == null) return;
+        release();
+        listen = Listen.PERSONAL;
+        borrowed = true;
+    }
+
+    /** @param own 玩家自己点的歌。这时不再跟随电脑播放器 */
+    private void play(Song song, double at, boolean paused, boolean own, Say say) {
+        if (requests.previewing()) depot.drop();
+        long mine = requests.personal();
+        load(song, track -> {
+            if (!requests.personal(mine)) {
+                track.discard();
+                return;
+            }
+            borrow();
+            release();
+            if (own) desktop.enable(false);
+            bookmark = null;
+            begin(track);
+            if (at > 0) songs.seek(at);
+            songs.pause(paused);
+            int lines = track.lyrics().lines().size(), events = track.show().events().size();
+            say.line("开始播放 %s（%s，%s），%s，%s".formatted(track.name(), SongPlayer.time(track.durationMs()), track.format(),
+                    lines == 0 ? "没有歌词" : lines + " 句" + (track.lyrics().worded() ? "逐字" : "") + "歌词" + (track.lyrics().translated() ? "带译文" : ""),
+                    events == 0 ? "没有演出标记" : events + " 个演出标记"));
+            track.notes().forEach(say::line);
+            if (lines == 0) words.missing(track, say);
+        }, reason -> { if (requests.personal(mine)) say.line(song.file() + " 放不了，" + reason); });
+    }
+
+    private void begin(Track track) {
+        sky.retry();
+        ready();
+        songs.play(track);
+    }
+
+    private void ready() {
+        // 演示到此为止，不在歌放完后又冒出来。
+        sky.state.play(Demo.OFF, 0);
+        sky.state.anchorIfNeeded(Mth.wrapDegrees(Minecraft.getInstance().gameRenderer.getMainCamera().getYRot()));
+    }
+
+    /** 随身听的播放键。正在听世界广播时，按它就是切回自己的随身听。 */
+    public void toggle() {
+        if (heard != null) listen(Listen.PERSONAL);
+        else if (songs.track() != null) songs.pause(!songs.paused());
+        else if (bookmark != null) {
+            bookmark = new Bookmark(bookmark.song, bookmark.cover, bookmark.positionMs, bookmark.totalMs, false);
+            resume();
+        }
+    }
+
+    /** 停下随身听。正在听的世界广播不受影响。没有在放自己的歌时，就是不再跟随电脑播放器。 */
+    public void stop() {
+        if (requests.stopPersonal()) depot.drop();
+        online.drop();
+        if (mine() == null) desktop.enable(false);
+        bookmark = null;
+        if (heard == null) songs.stop();
+        settle();
+    }
+
+    /** 离开世界。 */
+    public void leave() {
+        requests.leave();
+        songs.stop();
+        online.drop();
+        desktop.stop();
+        depot.leave();
+        heard = null;
+        bookmark = null;
+        loading = borrowed = locked = false;
+        listen = Listen.FOLLOW;
+        trouble = null;
+        skipped.clear();
+        program.air(false);
+        sky.guide(null, null);
+        speakers.onAir(null);
+    }
+
+    private void settle() {
+        if (borrowed && songs.track() == null && bookmark == null && !(desktop.on() && !station.air().isEmpty())) {
+            borrowed = false;
+            listen = Listen.FOLLOW;
+        }
+    }
+
+    // ---- 世界广播
+
+    /** 玩家对世界广播的否决权。立即生效，只影响自己。 */
+    public void listen(Listen next) {
+        listen = next;
+        borrowed = false;
+        skipped.clear();
+        trouble = null;
+        if (next != Listen.FOLLOW) release();
+        if (next == Listen.PERSONAL) resume();
+    }
+
+    /** 每个客户端刻调用。 */
+    public void tick() {
+        if (outside()) ready();
+        if (requests.previewing()) return;
+        // 随身听放完了一首，借来的安静就还回去。
+        settle();
+        if (trouble != null && station.air().isEmpty()) trouble = null;
+        Broadcast next = listen == Listen.FOLLOW ? chosen() : null;
+        if (next == null) {
+            if (heard == null) return;
+            release();
+            resume();
+            return;
+        }
+        if (heard == null || heard.session() != next.session()) tuneIn(next);
+        else if (!loading && turn != next.turn()) align(next);
+        // 自己这边已经放完，等服务端收场。
+        else if (!loading && songs.track() == null) skipped.put(next.session(), next.turn());
+        if (heard != null && heard.session() == next.session()) {
+            heard = next;
+            guide(next);
+        }
+    }
+
+    /** 每帧走一次，让听到的位置跟上世界时钟。表还没对好，或者暂停着，就先不出声。 */
+    public void frame() {
+        if (heard == null || loading || turn != heard.turn() || heard.paused() || songs.track() == null) return;
+        double now = station.now(), target = Double.isNaN(now) ? Double.NaN : heard.headAt(now);
+        if (Double.isNaN(target) || target > songs.track().durationMs()) return;
+        Order order = follower.step(target, songs.live(), songs.heardMs(), System.nanoTime() / 1e6);
+        switch (order.kind()) {
+            case CUE -> songs.cue(order.ms());
+            case OPEN -> {
+                songs.shift(order.shift());
+                songs.open(heard.position(), order.ms());
+            }
+            case HUSH -> songs.hush(order.ms());
+            case NONE -> { }
+        }
+    }
+
+    /** 几个广播都听得到时，跟最近开播的那个。 */
+    private Broadcast chosen() {
+        var mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) return null;
+        Vec3 at = mc.player.position();
+        String dimension = mc.level.dimension().location().toString();
+        Broadcast best = null;
+        for (Broadcast b : station.air()) {
+            boolean inside = heard != null && heard.channel().equals(b.channel());
+            // 放不了或听完的不再试，除非有人又动了进度。
+            if (Integer.valueOf(b.turn()).equals(skipped.get(b.session()))) continue;
+            if (!b.target().reaches(dimension, at.x, at.y, at.z, station.book().speakers(), inside)) continue;
+            if (best == null || b.session() > best.session()) best = b;
+        }
+        return best;
+    }
+
+    private void tuneIn(Broadcast next) {
+        if (heard == null && songs.track() != null) {
+            bookmark = new Bookmark(songs.track().song(), songs.track().cover(), songs.positionMs(), songs.track().durationMs(), songs.paused());
+        }
+        songs.fade(heard == null ? LEAVE_MS : SWITCH_MS);
+        heard = next;
+        program.air(true);
+        turn = next.turn();
+        loading = true;
+        trouble = null;
+        speakers.onAir(next);
+        long mine = requests.broadcast();
+        SongRef wanted = next.song();
+        String origin = !wanted.sheet().lyrics().present() ? null : wanted.track().isEmpty() ? "房主分享" : "公共曲库第 " + wanted.version() + " 版";
+        depot.gather(wanted).thenApplyAsync(song -> {
+            try {
+                return Inbox.load(song, store, origin);
+            } catch (IOException e) {
+                throw new CompletionException(e);
+            }
+        }, Util.ioPool()).whenCompleteAsync((track, error) -> {
+            if (!requests.broadcast(mine)) {
+                if (track != null) track.discard();
+                return;
+            }
+            loading = false;
+            Broadcast now = station.on(next.channel());
+            if (now == null || now.session() != next.session()) now = next;
+            if (error != null) {
+                trouble = Lyricist.reason(error);
+                skipped.put(now.session(), now.turn());
+                overlay(Component.translatable("skychorus.air.missing", wanted.title(), trouble));
+                return;
+            }
+            begin(track);
+            align(now);
+            overlay(Component.translatable(bookmark != null ? "skychorus.air.interrupted" : desktop.track() != null && !desktop.paused() ? "skychorus.air.joined.desktop" : "skychorus.air.joined", wanted.title()));
+        }, Minecraft.getInstance());
+    }
+
+    /** 开播、继续和拖动以后，丢掉已经在路上的声音，悄悄从头对准。 */
+    private void align(Broadcast now) {
+        turn = now.turn();
+        follower.restart();
+        songs.cue(now.position());
+        songs.pause(now.paused());
+    }
+
+    private void guide(Broadcast b) {
+        Aim aim = b.target().kind() == Target.Kind.SPEAKERS ? station.book().tuning(b.target().group()).aim() : b.aim();
+        Config.Stars stars = null;
+        for (Config.Stars s : Config.Stars.values()) if (s.name().equalsIgnoreCase(b.stars())) stars = s;
+        if (!locked) sky.guide(aim, stars);
+        speakers.onAir(b);
+    }
+
+    /** 把歌词锁定在此刻的朝向。 */
+    public void anchor(float yaw, float elevation) {
+        sky.anchor(Mth.wrapDegrees(yaw), elevation);
+        locked = heard != null;
+    }
+
+    /** 不再听这场广播。走出范围、停播和自己不想听，都慢慢静下来。 */
+    private void release() {
+        if (heard == null) return;
+        requests.broadcast();
+        depot.drop();
+        songs.fade(LEAVE_MS);
+        heard = null;
+        program.air(false);
+        loading = locked = false;
+        sky.guide(null, null);
+        speakers.onAir(null);
+    }
+
+    /** 随身听从被打断的地方接着放。 */
+    private void resume() {
+        if (bookmark == null) return;
+        Bookmark b = bookmark;
+        bookmark = null;
+        play(b.song, b.positionMs, b.paused, false, text -> {});
+    }
+
+    private static void overlay(Component text) { Minecraft.getInstance().gui.setOverlayMessage(text, false); }
+
+    // ---- 读歌
+
+    /** 算出一首歌的摘要，用来开播。自己是房主时顺便登记文件，同在这个世界里的人才取得到。较慢，结果在主线程给出。 */
+    public void describe(Song song, Consumer<SongRef> then, Consumer<String> failed) {
+        parcel(song, p -> {
+            if (!p.source().isEmpty()) {
+                // 网上取来的歌不能绕过审核直接传给别人，存进收件箱以后也一样。
+                failed.accept("《" + p.song().title() + "》取自 " + Sources.host(p.source()) + "，要先投稿入库。审核通过后，从公共曲库里选它开播");
+                return;
+            }
+            LibraryServer.lend(p.files());
+            then.accept(p.song());
+        }, failed);
+    }
+
+    /** 先整理实际会发送的文件，再让玩家确认。确认页也只在当前连接内有效。 */
+    public record Submission(Parcel parcel, boolean wordsOnly, BooleanSupplier connected) {}
+
+    public void prepare(Song song, boolean wordsOnly, Consumer<Submission> ready, Consumer<String> failed) {
+        BooleanSupplier connected = depot.connection();
+        parcel(song, p -> ready.accept(new Submission(p, wordsOnly, connected)), failed);
+    }
+
+    public boolean submit(Submission submission) {
+        if (!submission.connected.getAsBoolean() || !station.submits() || !station.uploadReceipts()) return false;
+        Parcel p = submission.parcel;
+        int ticket = depot.offer(p, submission.wordsOnly);
+        try {
+            station.ask(new LibraryAction.Submit(p.song(), p.artist(), submission.wordsOnly, ticket, p.source()));
+            return true;
+        } catch (RuntimeException e) {
+            depot.finish(ticket);
+            return false;
+        }
+    }
+
+    private void parcel(Song song, Consumer<Parcel> then, Consumer<String> failed) {
+        BooleanSupplier connected = depot.connection();
+        if (!connected.getAsBoolean()) {
+            failed.accept("电台连接已断开");
+            return;
+        }
+        CompletableFuture.supplyAsync(() -> {
+            try {
+                return Parcel.of(song, store, depot.shared(), online.cache());
+            } catch (IOException e) {
+                throw new CompletionException(e);
+            }
+        }, Util.ioPool()).whenCompleteAsync((parcel, error) -> {
+            // 房主借出的文件和投稿都不能跟着异步回调进入下一个世界。
+            if (!connected.getAsBoolean()) return;
+            if (error != null) failed.accept(Lyricist.reason(error));
+            else then.accept(parcel);
+        }, Minecraft.getInstance());
+    }
+
+    /** 管理员试听一份还没公开的歌，或者公共曲库里的一首。只有自己听得见，和随身听一样停和暂停。 */
+    public void preview(SongRef song, Say say) {
+        // 试听和广播共用一个收件位置，先退出旧广播。试听失败或取消后下一刻重新选台。
+        release();
+        long mine = requests.preview();
+        say.line("正在取 " + song.title());
+        depot.gather(song).whenCompleteAsync((found, error) -> {
+            if (!requests.endPreview(mine)) return;
+            if (error != null) say.line(song.title() + " 放不了，" + Lyricist.reason(error));
+            else play(found, 0, false, false, say);
+        }, Minecraft.getInstance());
+    }
+
+    private void load(Song song, Consumer<Track> then, Consumer<String> failed) {
+        CompletableFuture.supplyAsync(() -> {
+            try {
+                return Inbox.load(song, store);
+            } catch (IOException e) {
+                throw new CompletionException(e);
+            }
+        }, Util.ioPool()).whenCompleteAsync((track, error) -> {
+            if (error != null) failed.accept(Lyricist.reason(error));
+            else then.accept(track);
+        }, Minecraft.getInstance());
+    }
+
+    /** 收件箱里的歌。读目录很快，但仍在后台做，界面不会卡。 */
+    public void songs(Consumer<List<Song>> then, Consumer<String> failed) {
+        CompletableFuture.supplyAsync(() -> {
+            try {
+                return List.copyOf(inbox.songs());
+            } catch (IOException e) {
+                throw new CompletionException(e);
+            }
+        }, Util.ioPool()).whenCompleteAsync((list, error) -> {
+            if (error != null) failed.accept("收件箱读不了，" + Lyricist.reason(error));
+            else then.accept(list);
+        }, Minecraft.getInstance());
+    }
+}

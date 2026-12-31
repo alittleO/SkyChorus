@@ -1,0 +1,90 @@
+// 优先复用同版本、官方命名的本机生产类库。新机器或 -Pmoddev 使用完整开发工具链。
+buildscript {
+    def libs = file(findProperty('mcLibraries') ?: '../../HMCL/.minecraft/libraries')
+    def version = '21.1.264'
+    def neo = "net/neoforged/neoforge/${version}/neoforge-${version}"
+    def mc = 'net/minecraft/client/1.21.1-20240808.144430/client-1.21.1-20240808.144430-srg.jar'
+    project.ext.localLibs = libs
+    project.ext.localGame = [neo + '-client.jar', neo + '-universal.jar', mc].collect { new File(libs, it) }
+    project.ext.useDev = project.hasProperty('moddev') || !project.localGame.every { it.isFile() }
+    if (project.useDev) {
+        repositories {
+            gradlePluginPortal()
+            maven { url = 'https://maven.neoforged.net/releases' }
+            mavenCentral()
+        }
+        dependencies {
+            classpath 'net.neoforged.moddev:net.neoforged.moddev.gradle.plugin:2.0.141'
+        }
+    }
+}
+
+plugins { id 'java-library' }
+
+group = 'dev.skychorus'
+version = '0.6.0+mc1.21.1'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+// 第三方的 Opus 解码器单独一个源码集，看不到游戏和 Mod 的类，编译好后一起放进成品。
+sourceSets { concentus }
+dependencies {
+    compileOnly sourceSets.concentus.output
+    testImplementation sourceSets.concentus.output
+}
+jar { from sourceSets.concentus.output }
+
+if (useDev) {
+    apply plugin: 'net.neoforged.moddev'
+    neoForge {
+        version = '21.1.264'
+        runs {
+            client { client() }
+            server { server() }
+            data {
+                data()
+                programArguments.addAll '--mod', 'skychorus', '--all', '--output', file('build/generated/data').absolutePath
+            }
+        }
+        mods { skychorus { sourceSet sourceSets.main; sourceSet sourceSets.concentus } }
+    }
+} else {
+    // 只读编译路径，不读取整合包里的 Mod，也不把这些类库打包到成品。
+    def modules = [
+        'net.neoforged.fancymodloader:loader:4.0.45', 'net.neoforged:bus:8.0.5',
+        'net.neoforged:mergetool:2.0.0:api', 'net.fabricmc:sponge-mixin:0.16.4+mixin.0.8.7',
+        'org.joml:joml:1.10.5', 'org.lwjgl:lwjgl:3.3.3', 'org.lwjgl:lwjgl-opengl:3.3.3',
+        'org.lwjgl:lwjgl-openal:3.3.3', 'org.lwjgl:lwjgl-stb:3.3.3', 'com.google.code.gson:gson:2.10.1',
+        'com.ibm.icu:icu4j:73.2', 'org.slf4j:slf4j-api:2.0.9', 'com.mojang:brigadier:1.3.10',
+        'com.mojang:datafixerupper:8.0.16', 'com.mojang:logging:1.2.7',
+        'com.google.guava:guava:32.1.2-jre', 'io.netty:netty-buffer:4.1.97.Final',
+        'io.netty:netty-common:4.1.97.Final', 'io.netty:netty-transport:4.1.97.Final',
+        'io.netty:netty-codec:4.1.97.Final', 'cpw.mods:modlauncher:11.0.5', 'org.ow2.asm:asm-tree:9.10.1',
+        'org.apache.maven:maven-artifact:3.8.5',
+        'it.unimi.dsi:fastutil:8.5.12', 'com.mojang:authlib:6.0.54', 'org.lwjgl:lwjgl-glfw:3.3.3',
+        'org.lwjgl:lwjgl-tinyfd:3.3.3',
+        'org.apache.commons:commons-lang3:3.14.0'
+    ].collect { id ->
+        def v = id.split(':')
+        def name = v[1] + '-' + v[2] + (v.length > 3 ? '-' + v[3] : '') + '.jar'
+        new File(localLibs, v[0].replace('.', '/') + '/' + v[1] + '/' + v[2] + '/' + name)
+    }
+    dependencies {
+        compileOnly files(localGame, modules)
+        // 世界音响总表的存档要用真正的 NBT 来测，单测运行时也带上游戏类库。
+        testImplementation files(localGame, modules)
+    }
+    logger.lifecycle('SkyChorus | Minecraft 1.21.1 / NeoForge 21.1.264 (local, compileOnly)')
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+    // 生产与开发都用官方名称，不运行旧的 SRG 映射处理器。
+    options.compilerArgs.add('-proc:none')
+}
+// Gradle 8 的发行包自带 JUnit 4 和断言库，完全离线也能跑测试。9 以后不再附带，第一次联网下载，之后从缓存取。
+def bundled = fileTree(new File(gradle.gradleHomeDir, 'lib')) { include 'junit-4.13.2.jar', 'hamcrest-core-1.3.jar' }
+if (bundled.files.size() < 2) repositories { mavenCentral() }
+dependencies { testImplementation bundled.files.size() < 2 ? 'junit:junit:4.13.2' : bundled }
+test { useJUnit(); maxParallelForks = 4; testLogging { events 'passed', 'failed', 'skipped' } }
+jar { preserveFileTimestamps = false; reproducibleFileOrder = true }

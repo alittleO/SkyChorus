@@ -1,0 +1,8 @@
+.gradle-home/
+.gradle/
+bin/
+.lwjgl/
+build/
+runs/
+run/
+*.log

@@ -1,0 +1,35 @@
+# 本地曲库、上传暂存、播放器缓存和参考仓库均在工程外独立管理。
+/local/
+/references/
+
+# 即便音频、歌词误放进工程，也不要把私人媒体带进版本库。
+*.mp3
+*.ogg
+*.opus
+*.wav
+*.flac
+*.aac
+*.m4a
+*.lrc
+*.krc
+*.yrc
+*.qrc
+
+# 开发实例、存档、构建和编辑器产生的文件。
+.gradle/
+build/
+out/
+run/
+runs/
+runClient/
+runServer/
+logs/
+crash-reports/
+.idea/
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
+Thumbs.db
+.DS_Store
