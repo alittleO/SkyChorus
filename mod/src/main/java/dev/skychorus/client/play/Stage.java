@@ -31,10 +31,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -55,6 +57,14 @@ public final class Stage {
 
     /** 被广播打断的个人播放。 */
     private record Bookmark(Song song, Cover cover, double positionMs, long totalMs, boolean paused) {}
+
+    /** 播放单里的一首：自己收件箱里的，或者网上的，两者恰有一个不为 null。 */
+    private record Item(Song own, OnlineSong online) {
+        String title() { return own != null ? own.stem() : online.name(); }
+    }
+
+    /** 接连这么多首放不了就停下，不把整张单子一首首试过去。 */
+    private static final int GIVE_UP = 5;
 
     private final SongPlayer songs;
     private final Program program;
@@ -84,7 +94,18 @@ public final class Stage {
     private boolean locked;
     private final PlayRequests requests = new PlayRequests();
 
-    public Stage(SongPlayer songs, Desktop desktop, Program program, SkyRenderer sky, Speakers speakers, StationClient station, Inbox inbox, Depot depot, Online online, Lyricist words) {
+    private final PlayQueue<Item> queue = new PlayQueue<>(new Random());
+    private final Supplier<PlayMode> mode;
+    /** 随身听正放着，放完了要看接着放什么。 */
+    private boolean rolling;
+    /** 正在取或正在读的那一首，和它是不是玩家自己点的。没有时为 null。 */
+    private Item coming;
+    private boolean wanted;
+    /** 正要接着放时来了世界广播，等广播过了再放。 */
+    private boolean due;
+    private int misses;
+
+    public Stage(SongPlayer songs, Desktop desktop, Program program, SkyRenderer sky, Speakers speakers, StationClient station, Inbox inbox, Depot depot, Online online, Lyricist words, Supplier<PlayMode> mode) {
         this.songs = songs;
         this.desktop = desktop;
         this.program = program;
@@ -95,6 +116,7 @@ public final class Stage {
         this.inbox = inbox;
         this.depot = depot;
         this.words = words;
+        this.mode = mode;
         store = words.store();
         words.connect(track -> online.cache().holds(track.song()), desktop::length);
         desktop.onSong(this::outside);
@@ -138,6 +160,15 @@ public final class Stage {
     /** 天上现在跟着的是电脑播放器。 */
     public boolean outside() { return program.outside(); }
 
+    /** 正在取的那一首，前一首已经停了时才说。没有时为 null。 */
+    public String coming() { return coming != null && heard == null && shown() == null ? coming.title() : null; }
+
+    /** 播放键按不按得动。停下以后还能从刚才那一首重新放起。 */
+    public boolean playable() { return mine() != null || heard == null && coming == null && !outside() && queue.now() != null; }
+
+    /** 有没有上一首和下一首可去。 */
+    public boolean steps() { return heard == null && !outside() && queue.size() > 1; }
+
     /** 这时能不能拖进度。电脑播放器自己报进度时，只能在那边拖。 */
     public boolean seekable() { return heard == null && (songs.track() != null || outside() && desktop.guessed()); }
 
@@ -148,16 +179,86 @@ public final class Stage {
 
     // ---- 个人随身听
 
-    /** 放收件箱里的一首歌。正有世界广播时，等于玩家选择先听自己的。 */
-    public void play(Song song, Say say) {
-        online.drop();
-        play(song, 0, false, true, say);
+    /**
+     * 放收件箱里的一首歌。正有世界广播时，等于玩家选择先听自己的。
+     *
+     * @param list 它所在的一栏，放完以后按播放模式在里面接着放
+     */
+    public void play(Song song, List<Song> list, Say say) {
+        queue.play(list.stream().map(s -> new Item(s, null)).toList(), new Item(song, null));
+        pick(say);
     }
 
-    /** 先取来再放。取过的马上就放。 */
-    public void play(OnlineSong song, Say say) {
-        say.line(Told.say("stage.fetching", song.name()));
-        online.fetch(song, got -> play(got, say), say::line);
+    /**
+     * 先取来再放。取过的马上就放。
+     *
+     * @param list 它所在的歌单，别的放不了的不会排进去。搜到的一首不属于哪张单子，给空的，这时插进正在放的单子里
+     */
+    public void play(OnlineSong song, List<OnlineSong> list, Say say) {
+        Item item = new Item(null, song);
+        if (list.isEmpty()) queue.insert(item);
+        else queue.play(list.stream().filter(s -> s.bar() == null || s.equals(song)).map(s -> new Item(null, s)).toList(), item);
+        pick(say);
+    }
+
+    /** 玩家点了一首。放不了就说为什么，正放着的那首不受影响。 */
+    private void pick(Say say) {
+        misses = 0;
+        start(queue.now(), true, say, say::line);
+    }
+
+    /** 上一首或下一首。放不了的跳过去。 */
+    public void step(boolean back, Say say) {
+        if (!steps()) return;
+        misses = 0;
+        advance(back ? queue.back(mode.get()) : queue.next(mode.get(), true), back, true, say);
+    }
+
+    /** 一首放完了，按播放模式接着放。 */
+    private void ended() {
+        rolling = false;
+        misses = songs.broke() ? misses + 1 : 0;
+        // 正有世界广播时点来听的，听完这一首就回到广播。
+        if (borrowed && chosen() != null || misses >= GIVE_UP) return;
+        advance(queue.next(mode.get(), false), false, false, text -> {});
+    }
+
+    private void advance(Item item, boolean back, boolean asked, Say say) {
+        if (item == null) return;
+        start(item, asked, say, reason -> {
+            // 没有人在等着看时，只在画面下方提一句。
+            if (asked) say.line(reason);
+            else overlay(Component.literal(reason));
+            if (++misses >= Math.min(GIVE_UP, queue.size()) || !asked && mode.get() == PlayMode.REPEAT) return;
+            advance(back ? queue.back(mode.get()) : queue.next(mode.get(), asked), back, asked, say);
+        });
+    }
+
+    /** @param missed 放不了时叫一次，说明原因 */
+    private void start(Item item, boolean asked, Say say, Consumer<String> missed) {
+        // 取歌要几秒，正放着的那首若在这时放完，不再另外接一首。
+        rolling = due = false;
+        online.drop();
+        coming = item;
+        wanted = asked;
+        Consumer<String> failed = reason -> {
+            coming = null;
+            rolling = heard == null && songs.track() != null;
+            missed.accept(reason);
+        };
+        if (item.own != null) {
+            play(item.own, 0, false, true, true, say, failed);
+            return;
+        }
+        say.line(Told.say("stage.fetching", item.title()));
+        online.fetch(item.online, got -> play(got, 0, false, true, true, say, failed), failed);
+    }
+
+    /** 不要正在取的那一首了。 */
+    private void forget() {
+        online.drop();
+        coming = null;
+        rolling = due = false;
     }
 
     /** 把正在放的这首在线歌存一份到收件箱。 */
@@ -186,7 +287,7 @@ public final class Stage {
             return;
         }
         if (requests.stopPersonal()) depot.drop();
-        online.drop();
+        forget();
         bookmark = null;
         if (heard == null) songs.stop();
         desktop.enable(true);
@@ -208,10 +309,14 @@ public final class Stage {
         borrowed = true;
     }
 
-    /** @param own 玩家自己点的歌。这时不再跟随电脑播放器 */
-    private void play(Song song, double at, boolean paused, boolean own, Say say) {
+    /**
+     * @param own  玩家自己点的歌。这时不再跟随电脑播放器
+     * @param roll 放完以后按播放模式接着放
+     */
+    private void play(Song song, double at, boolean paused, boolean own, boolean roll, Say say, Consumer<String> missed) {
         if (requests.previewing()) depot.drop();
         long mine = requests.personal();
+        rolling = false;
         load(song, track -> {
             if (!requests.personal(mine)) {
                 track.discard();
@@ -221,14 +326,16 @@ public final class Stage {
             release();
             if (own) desktop.enable(false);
             bookmark = null;
+            coming = null;
             begin(track);
+            rolling = roll;
             if (at > 0) songs.seek(at);
             songs.pause(paused);
             int lines = track.lyrics().lines().size(), events = track.show().events().size();
             say.line(Told.say("stage.playing", track.name(), SongPlayer.time(track.durationMs()), track.format(), lines == 0 ? Told.say("stage.words.none") : Told.say("stage.words", lines, (track.lyrics().worded() ? Told.say("stage.worded") : ""), (track.lyrics().translated() ? Told.say("stage.translated") : "")), events == 0 ? Told.say("stage.show.none") : Told.say("stage.show", events)));
             track.notes().forEach(say::line);
             if (lines == 0) words.missing(track, say);
-        }, reason -> { if (requests.personal(mine)) say.line(Told.say("stage.failed", song.file(), reason)); });
+        }, reason -> { if (requests.personal(mine)) missed.accept(Told.say("stage.failed", song.file(), reason)); });
     }
 
     private void begin(Track track) {
@@ -244,20 +351,20 @@ public final class Stage {
     }
 
     /** 随身听的播放键。正在听世界广播时，按它就是切回自己的随身听。 */
-    public void toggle() {
+    public void toggle(Say say) {
         if (heard != null) listen(Listen.PERSONAL);
         else if (songs.track() != null) songs.pause(!songs.paused());
         else if (bookmark != null) {
             bookmark = new Bookmark(bookmark.song, bookmark.cover, bookmark.positionMs, bookmark.totalMs, false);
             resume();
-        }
+        } else if (playable()) advance(queue.now(), false, true, say);
     }
 
-    /** 停下随身听。正在听的世界广播不受影响。没有在放自己的歌时，就是不再跟随电脑播放器。 */
+    /** 停下随身听，播放单留着。正在听的世界广播不受影响。没有在放自己的歌时，就是不再跟随电脑播放器。 */
     public void stop() {
         if (requests.stopPersonal()) depot.drop();
-        online.drop();
-        if (mine() == null) desktop.enable(false);
+        if (mine() == null && coming == null) desktop.enable(false);
+        forget();
         bookmark = null;
         if (heard == null) songs.stop();
         settle();
@@ -267,7 +374,8 @@ public final class Stage {
     public void leave() {
         requests.leave();
         songs.stop();
-        online.drop();
+        forget();
+        queue.clear();
         desktop.stop();
         depot.leave();
         heard = null;
@@ -304,6 +412,7 @@ public final class Stage {
     public void tick() {
         if (outside()) ready();
         if (requests.previewing()) return;
+        if (rolling && heard == null && songs.track() == null) ended();
         // 随身听放完了一首，借来的安静就还回去。
         settle();
         if (trouble != null && station.air().isEmpty()) trouble = null;
@@ -362,6 +471,14 @@ public final class Stage {
         if (heard == null && songs.track() != null) {
             bookmark = new Bookmark(songs.track().song(), songs.track().cover(), songs.positionMs(), songs.track().durationMs(), songs.paused());
         }
+        // 自动接着放的一首还没取来，就等广播过了再说。玩家自己点的照旧，取来就先听它。
+        boolean later = due || coming != null && !wanted;
+        if (later) {
+            requests.personal();
+            forget();
+        }
+        due = later;
+        rolling = false;
         songs.fade(heard == null ? LEAVE_MS : SWITCH_MS);
         heard = next;
         program.air(true);
@@ -435,10 +552,15 @@ public final class Stage {
 
     /** 随身听从被打断的地方接着放。 */
     private void resume() {
-        if (bookmark == null) return;
+        // 玩家刚点的一首就要来了。
+        if (coming != null) return;
+        if (bookmark == null) {
+            if (due) advance(queue.now(), false, false, text -> {});
+            return;
+        }
         Bookmark b = bookmark;
         bookmark = null;
-        play(b.song, b.positionMs, b.paused, false, text -> {});
+        play(b.song, b.positionMs, b.paused, false, true, text -> {}, reason -> {});
     }
 
     private static void overlay(Component text) { Minecraft.getInstance().gui.setOverlayMessage(text, false); }
@@ -503,12 +625,15 @@ public final class Stage {
     public void preview(SongRef song, Say say) {
         // 试听和广播共用一个收件位置，先退出旧广播。试听失败或取消后下一刻重新选台。
         release();
+        online.drop();
+        coming = null;
+        due = false;
         long mine = requests.preview();
         say.line(Told.say("stage.fetching", song.title()));
         depot.gather(song).whenCompleteAsync((found, error) -> {
             if (!requests.endPreview(mine)) return;
             if (error != null) say.line(Told.say("stage.failed", song.title(), Lyricist.reason(error)));
-            else play(found, 0, false, false, say);
+            else play(found, 0, false, false, false, say, say::line);
         }, Minecraft.getInstance());
     }
 

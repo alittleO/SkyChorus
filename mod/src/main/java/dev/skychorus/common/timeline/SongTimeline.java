@@ -20,11 +20,11 @@ public final class SongTimeline {
     /** 有译文时，下一句的预告只在换句前这么久才回来。短句按比例提前收走译文。 */
     static final int SWAP = 700;
     private static final int SLOT_FADE = 220;
-    /** 字顶每隔一小段有一处能冒出竖条，一个汉字宽有几处，一个字母宽有几处。强度为 1 时约有一半的地方会冒。 */
+    /** 一个汉字、一个字母的上方最多同时亮起几根微芒。强度为 1 时约有三分之二会亮。 */
     private static final int WIDE_SPOTS = 6, NARROW_SPOTS = 3;
-    private static final float SPARKLE = 0.6f;
-    /** 唱到之前多少个字就开始冒。长音里前一根熄灭后，隔多少毫秒在原处再冒一根。 */
-    private static final float AHEAD = 0.25f, AGAIN = 60;
+    private static final float SPARKLE = 0.66f;
+    /** 唱到之前多少个字就开始冒，最多迟多少毫秒。长音里前一根熄灭后，最多隔多少毫秒再冒一根。 */
+    private static final float AHEAD = 0.25f, LATE = 420, AGAIN = 500;
     /** 每隔这么久看一次要不要升起一粒星尘。强度为 1 时，平时和刚开口的一瞬各有多大可能升起。 */
     private static final int DUST_STEP = 20;
     private static final float DUST_CALM = 0.22f, DUST_BURST = 0.62f;
@@ -44,8 +44,8 @@ public final class SongTimeline {
     /** 回响词怎样排在两翼。APART 尽量互不相碰，LAYERED 自然叠影，相邻的词允许边缘轻轻交错，TIGHT 收得更拢，成簇地交错。 */
     public enum Spread { APART, LAYERED, TIGHT }
 
-    /** 字顶光效的样子。BARS 是从字顶立起来的一根根竖条，DUST 是一粒粒散开的星尘。 */
-    public enum Sparkle { BARS, DUST }
+    /** 字顶光效的样子。DUST 是一粒粒散开的星尘，GLIMMER 是微芒，从字顶升起的一根根细短的光，尾巴碎成闪点。 */
+    public enum Sparkle { DUST, GLIMMER }
 
     /**
      * @param credits 显示词曲、编曲等说明行
@@ -66,7 +66,7 @@ public final class SongTimeline {
         public Options(boolean credits, Below below, boolean still, int wings, float size, float dust, Sparkle sparkle, Spread spread, int widest) {
             this(credits, below, still, wings, size, dust, sparkle, spread, widest, 1, false, false);
         }
-        public Options(boolean credits, Below below, boolean still, int wings, float size) { this(credits, below, still, wings, size, 1, Sparkle.BARS, Spread.LAYERED, 24); }
+        public Options(boolean credits, Below below, boolean still, int wings, float size) { this(credits, below, still, wings, size, 1, Sparkle.DUST, Spread.LAYERED, 24); }
     }
 
     private final List<Line> lines;
@@ -110,7 +110,7 @@ public final class SongTimeline {
             }
         }
         boolean dusty = !options.still && options.dust > 0;
-        return new Scene(cues, echoes.stream().flatMap(e -> e.at(ms, options.still).stream()).toList(), !dusty ? List.of() : options.sparkle == Sparkle.BARS ? bars(ms) : dust(ms), dusty ? glow(ms) : null,
+        return new Scene(cues, echoes.stream().flatMap(e -> e.at(ms, options.still).stream()).toList(), !dusty ? List.of() : options.sparkle == Sparkle.GLIMMER ? glimmers(ms) : dust(ms), dusty ? glow(ms) : null,
                 show.level(Show.Kind.DIM, ms), show.level(Show.Kind.BLOOM, ms));
     }
 
@@ -209,10 +209,11 @@ public final class SongTimeline {
     }
 
     /**
-     * 唱到哪里，哪里的字顶就冒出几根竖条。冒的地方是固定的，横着不动，只往上升，前面的刚露头，后面的已经升高。
-     * 拖着长音时在原处接着冒。一根的全部样子都由它冒出的时刻推出，不记录任何状态。只有整句时间时按估计的速度匀速走过去。
+     * 唱到哪里，哪里的字顶就亮起几点微芒。冒的地方、早晚、长短和久暂都没有规律：有的字上挤着几根，有的字上一根也没有。
+     * 每一根横着不动，只往上升。拖着长音时接着冒，每次都换地方。一根的全部样子都由编号算出，不记录任何状态。
+     * 只有整句时间时按估计的速度走过去。
      */
-    private List<Mote> bars(long ms) {
+    private List<Mote> glimmers(long ms) {
         List<Mote> out = new ArrayList<>();
         for (int i = current(ms), n = 0; i >= 0 && n < 2; i--, n++) {
             Line line = lines.get(i);
@@ -225,18 +226,24 @@ public final class SongTimeline {
                 char letter = text.charAt(c);
                 if (Character.isWhitespace(letter) || Character.isLowSurrogate(letter)) continue;
                 int spots = letter < 0x2E80 ? NARROW_SPOTS : WIDE_SPOTS;
+                // 每个字疏密不同，冒出来的几根往各自的一处凑拢。
+                long own = i * 257L + c;
+                float thick = 0.4f + 1.2f * Echoes.noise(own * 17 + 9), heart = Echoes.noise(own * 23 + 2), pull = 0.4f * Echoes.noise(own * 29 + 4);
                 for (int k = 0; k < spots; k++) {
-                    long id = ((i * 257L + c) << 3) + k;
-                    // 位置略微参差，不像梳子。
-                    float at = c + (k + 0.35f + 0.3f * Echoes.noise(id * 5 + 1)) / spots, luck = Echoes.noise(id * 11 + 5);
-                    long born = reached(line, at);
-                    for (int again = 0; born <= ms; again++) {
-                        float seed = Echoes.noise(id * 7 + 3 + again * 977L), age = (ms - born) / Mote.life(seed, true), hold = held(line, born);
+                    long id = (own << 3) + k, free = Long.MIN_VALUE;
+                    for (int again = 0; ; again++) {
+                        long roll = id + again * 7919L;
+                        // 各占一小格，挤在一起时也不叠着。
+                        float spot = (k + 0.15f + 0.7f * Echoes.noise(roll * 5 + 1)) / spots, at = c + spot + (heart - spot) * pull, wait = Echoes.noise(roll * 13 + 7), seed = Echoes.noise(roll * 7 + 3);
+                        long sung = Math.max(free, reached(line, at));
+                        if (sung > ms) break;
+                        // 多数紧跟着歌声，少数慢半拍。
+                        long born = sung + (long)(LATE * wait * wait);
+                        if (born > ms || again > 0 && !stays(line, born, at, spots == WIDE_SPOTS ? 1 : 2)) break;
+                        float age = (ms - born) / Mote.life(seed, true), hold = held(line, born);
                         // 长音里动静少，多冒几处。
-                        if (age < 1 && luck < options.dust * SPARKLE * (1 + 0.5f * hold)) out.add(new Mote(text, at, phase, age, hold, seed, stay, true, tone(i)));
-                        // 前一根熄了再冒，同一处不会叠着两根。
-                        born += (long)Mote.life(seed, true) + AGAIN;
-                        if (!stays(line, born, at, spots == WIDE_SPOTS ? 1 : 2)) break;
+                        if (age < 1 && Echoes.noise(roll * 11 + 5) < options.dust * SPARKLE * thick * (1 + 0.5f * hold)) out.add(new Mote(text, at, phase, age, hold, seed, stay, true, tone(i)));
+                        free = born + (long)(Mote.life(seed, true) + AGAIN * Echoes.noise(roll * 19 + 8));
                     }
                 }
             }

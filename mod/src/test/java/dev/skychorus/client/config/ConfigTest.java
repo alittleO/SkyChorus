@@ -9,7 +9,9 @@ import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonParser;
 import dev.skychorus.Fixtures;
+import dev.skychorus.client.play.PlayMode;
 import dev.skychorus.common.timeline.SongTimeline.Below;
+import dev.skychorus.common.timeline.SongTimeline.Sparkle;
 import dev.skychorus.common.timeline.SongTimeline.Spread;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -177,5 +179,23 @@ public class ConfigTest {
             assertNotNull(assertThrows(IllegalArgumentException.class, () -> s.parse("随便")).getMessage());
         }
         assertEquals(80, (int)c.volume.get());
+    }
+
+    /** 字顶光效默认换成了星尘。以前的 bars 就是微芒，只有写在旧文件里时才换掉。 */
+    @Test
+    public void oldBarsBecomeStardust() throws IOException {
+        assertEquals(Sparkle.DUST, new Config(game).sparkle.get());
+        assertEquals(PlayMode.LOOP, new Config(game).playMode.get());
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "{\"version\": 7, \"dust.style\": \"bars\", \"volume\": 6}");
+        Config c = new Config(game);
+        assertNull(c.problem());
+        assertEquals(Sparkle.DUST, c.sparkle.get());
+        assertEquals("别的照旧", 6, (int)c.volume.get());
+        c.sparkle.set(Sparkle.GLIMMER);
+        c.playMode.set(PlayMode.SHUFFLE);
+        c = new Config(game);
+        assertEquals("之后自己选的留着", Sparkle.GLIMMER, c.sparkle.get());
+        assertEquals(PlayMode.SHUFFLE, c.playMode.get());
     }
 }

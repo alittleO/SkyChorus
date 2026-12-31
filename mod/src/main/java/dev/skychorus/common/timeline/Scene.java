@@ -7,7 +7,7 @@ import java.util.List;
  *
  * @param cues   从先到后最多三句主句和预告，另有一条译文
  * @param echoes 还没散尽的回响词
- * @param motes  字顶的竖条或星尘
+ * @param motes  字顶的星尘或微芒
  * @param glow   贴着字顶、跟着唱到的位置走的微光。没有时为 null
  * @param dim    星光收暗的程度
  * @param bloom  星光齐亮的程度
@@ -71,22 +71,23 @@ public record Scene(List<Cue> cues, List<Echo> echoes, List<Mote> motes, Glow gl
     public record Need(String text, int face) {}
 
     /**
-     * 字顶冒出的一根竖条，或者一粒星尘。它从 text 的第 at 个字上方升起。
+     * 字顶冒出的一粒星尘，或者一根微芒。它从 text 的第 at 个字上方升起。
      *
      * @param phase 升起那一刻这一句唱到几成。句子会舒展，位置要跟着算
      * @param age   0 刚升起，1 已散尽
      * @param hold  升起时这个字已经拖了多长的音，越长升得越高、散得越开，0 到 1
      * @param seed  每一个都不同，0 到 1
      * @param alpha 所在句子出现的程度
+     * @param bar   是微芒。不是时为星尘
      */
     public record Mote(String text, float at, float phase, float age, float hold, float seed, float alpha, boolean bar, float tone) {
         public Mote(String text, float at, float phase, float age, float hold, float seed, float alpha, boolean bar) { this(text, at, phase, age, hold, seed, alpha, bar, 0); }
 
-        /** 竖条和星尘最久各留多少毫秒。 */
+        /** 微芒和星尘最久各留多少毫秒。 */
         static final int BAR = 1_500, DUST = 2_100;
 
         /** 从升起到散尽有多少毫秒，每一个都不同。 */
-        static float life(float seed, boolean bar) { return bar ? BAR * (0.72f + 0.28f * seed) : DUST * (0.45f + 0.55f * seed); }
+        static float life(float seed, boolean bar) { return bar ? BAR * (0.4f + 0.6f * seed) : DUST * (0.45f + 0.55f * seed); }
 
         /** 升起以后过了多少秒。 */
         public float seconds() { return age * life(seed, bar) / 1_000; }

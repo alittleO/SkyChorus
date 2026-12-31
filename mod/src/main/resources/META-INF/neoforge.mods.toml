@@ -6,7 +6,7 @@ issueTrackerURL="https://github.com/alittleO/SkyChorus/issues"
 
 [[mods]]
 modId="skychorus"
-version="0.7.0+mc1.21.1"
+version="0.7.1+mc1.21.1"
 displayName="SkyChorus · 天际回响"
 authors="alittleO"
 displayURL="https://github.com/alittleO/SkyChorus"

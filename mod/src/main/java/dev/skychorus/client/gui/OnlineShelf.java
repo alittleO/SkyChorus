@@ -55,7 +55,7 @@ final class OnlineShelf {
             g.drawString(font, side, left + width - room, top + 4, s.bar() != null ? Ui.WARN & 0xB0FFFFFF : Ui.FAINT, false);
             int used = Ui.clipped(g, font, s.title(), left, top + 4, width - 8 - room, on ? Ui.MAIN : s.bar() != null ? Ui.FAINT : Ui.TEXT), rest = width - 16 - room - used;
             if (rest > 24) Ui.clipped(g, font, s.artist(), left + 8 + used, top + 4, rest, Ui.FAINT);
-        }, s -> studio.stage().play(s, screen.say())));
+        }, s -> studio.stage().play(s, page.list(), screen.say())));
         screen.button(x, y + h - FIELD_H, w, tr("online.save"), () -> studio.stage().keep(screen.say(), saved)).when(() -> studio.online().cache().holds(studio.stage().mine()));
         show();
         list.scroll(scroll);

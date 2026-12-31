@@ -96,7 +96,7 @@ public class SongTimelineTest {
             Cue old = cue(s, "一一"), now = cue(s, "二二"), then = cue(s, "三三");
             if (now.rise() < 0.65f) assertNull("预告位上还有字在往上走 " + ms, then);
             if (then != null && old != null) assertEquals("旧句已经化完", 1, old.gone(), 0);
-            if (old != null && old.gone() == 1) assertTrue("旧句的竖条一起收走", s.motes().stream().noneMatch(m -> m.text().equals("一一")));
+            if (old != null && old.gone() == 1) assertTrue("旧句的微芒一起收走", s.motes().stream().noneMatch(m -> m.text().equals("一一")));
         }
         assertEquals("到点预告已经在了", 1, cue(t.at(3_000), "三三").alpha(), 1e-6);
         assertEquals(0, Scene.gone(0), 0);
@@ -207,7 +207,7 @@ public class SongTimelineTest {
         assertEquals("逐字时间准确", t.at(32_600).cues().stream().filter(c -> c.rise() == 1).findFirst().orElseThrow().sung(), t.at(32_600).glow().at(), 1e-4);
         assertNull("间奏里没有", t.at(25_000).glow());
         assertNull("减少动态效果时没有", song(SONG, true, true, true, 4).at(8_600).glow());
-        assertNull("星尘调到 0 时也没有", new SongTimeline(Lyrics.parse(SONG), Show.NONE, new SongTimeline.Options(true, SongTimeline.Below.NEXT, false, 4, 0.75f, 0, SongTimeline.Sparkle.BARS, Spread.LAYERED, 24)).at(8_600).glow());
+        assertNull("星尘调到 0 时也没有", new SongTimeline(Lyrics.parse(SONG), Show.NONE, new SongTimeline.Options(true, SongTimeline.Below.NEXT, false, 4, 0.75f, 0, SongTimeline.Sparkle.GLIMMER, Spread.LAYERED, 24)).at(8_600).glow());
     }
 
     private static final String BOTH = "[00:01.00]Evening\n[00:01.00]傍晚\n[00:05.00]Bell\n[00:05.00]钟声\n[00:09.00]End";
@@ -272,10 +272,10 @@ public class SongTimelineTest {
             last = head;
         }
         assertTrue("走得到句尾", last > 6);
-        assertTrue("减少动态效果时没有竖条", song(SONG, true, true, true, 4).at(30_250).motes().isEmpty());
+        assertTrue("减少动态效果时没有微芒", song(SONG, true, true, true, 4).at(30_250).motes().isEmpty());
         int[] amount = new int[3];
         for (int i = 0; i < 3; i++) {
-            var some = new SongTimeline(Lyrics.parse(SONG), Show.NONE, new SongTimeline.Options(true, SongTimeline.Below.SMART, false, 4, 0.75f, i, SongTimeline.Sparkle.BARS, Spread.LAYERED, 24));
+            var some = new SongTimeline(Lyrics.parse(SONG), Show.NONE, new SongTimeline.Options(true, SongTimeline.Below.SMART, false, 4, 0.75f, i, SongTimeline.Sparkle.GLIMMER, Spread.LAYERED, 24));
             for (long ms = 30_000; ms < 33_000; ms += 50) amount[i] += some.at(ms).motes().size();
         }
         assertEquals("调到 0 就没有", 0, amount[0]);
@@ -290,6 +290,44 @@ public class SongTimelineTest {
             if (m.age() > 0.9f) continue;
             assertTrue("不横着飘", t.at(ms + 40).motes().stream().anyMatch(n -> n.at() == m.at() && n.seed() == m.seed() && n.age() > m.age()));
         }
+    }
+
+    /** 微芒冒出来的地方和早晚都没有规律：有的字上挤着几根，有的字上没有，也不是唱到哪里就准时冒在哪里。 */
+    @Test
+    public void glimmersComeAtNoRegularBeat() {
+        String text = "晚风把操场吹成了一片海";
+        var lrc = new StringBuilder();
+        for (int i = 0; i < 20; i++) lrc.append("[%02d:%02d.00]%s\n".formatted(i * 5 / 60, i * 5 % 60, text));
+        var t = new SongTimeline(Lyrics.parse(lrc + "[01:40.00]"), Show.NONE, new SongTimeline.Options(true, SongTimeline.Below.NEXT, false, 0, 0.75f, 1, SongTimeline.Sparkle.GLIMMER, Spread.LAYERED, 24));
+        // 每一根第一次被看见的时刻，按句分开记。
+        var born = new java.util.TreeMap<Integer, java.util.TreeMap<Float, Long>>();
+        for (long ms = 0; ms < 100_000; ms += 10) for (var m : t.at(ms).motes()) if (m.age() < 0.5f) born.computeIfAbsent((int)(ms / 5_000), k -> new java.util.TreeMap<>()).putIfAbsent(m.at(), ms);
+        int[] each = new int[8];
+        int total = 0, backwards = 0, close = 0, apart = 0;
+        for (var line : born.values()) {
+            int[] on = new int[text.length()];
+            float last = -1;
+            long before = 0;
+            for (var m : line.entrySet()) {
+                on[(int)(float)m.getKey()]++;
+                if (last >= 0) {
+                    float gap = m.getKey() - last;
+                    assertTrue("再近也不叠着 " + gap, gap > 0.02f);
+                    if (gap < 0.1f) close++;
+                    if (gap > 0.4f) apart++;
+                    if (m.getValue() < before) backwards++;
+                    total++;
+                }
+                last = m.getKey();
+                before = m.getValue();
+            }
+            for (int n : on) each[Math.min(7, n)]++;
+        }
+        String seen = java.util.Arrays.toString(each) + " " + close + " " + apart + " " + backwards + " / " + total;
+        assertTrue("有的字上没有 " + seen, each[0] > 3);
+        assertTrue("有的字上挤着好几根 " + seen, each[5] + each[6] > 10);
+        assertTrue("挨着的有近有远 " + seen, close > total / 12 && apart > total / 20);
+        assertTrue("常有后面的先冒出来 " + seen, backwards > total / 5);
     }
 
     @Test
@@ -346,7 +384,7 @@ public class SongTimelineTest {
         String[] lines = {"晚风把操场吹成了海", "树影沿着台阶游上来", "有人在楼下喊我的名字", "every window holds a little sunset", "回头时星星都亮了",
                 "我们坐在天台等星星亮起来谁也没有先说要回家"};
         for (int i = 0; i < 36; i++) lrc.append("[%02d:%02d.00]%s\n".formatted(i * 4 / 60, i * 4 % 60, lines[i % lines.length]));
-        return new SongTimeline(Lyrics.parse(lrc.toString()), Show.NONE, new SongTimeline.Options(true, SongTimeline.Below.SMART, false, wings, size, 1, SongTimeline.Sparkle.BARS, spread, widest));
+        return new SongTimeline(Lyrics.parse(lrc.toString()), Show.NONE, new SongTimeline.Options(true, SongTimeline.Below.SMART, false, wings, size, 1, SongTimeline.Sparkle.GLIMMER, spread, widest));
     }
 
     private static SongTimeline around(int sides, boolean uneven, boolean faces) {
@@ -354,7 +392,7 @@ public class SongTimelineTest {
         var lrc = new StringBuilder();
         for (int i = 0; i < 60; i++) lrc.append("[%02d:%02d.00]%s\n".formatted(i * 4 / 60, i * 4 % 60, lines[i % lines.length]));
         return new SongTimeline(Lyrics.parse(lrc.toString()), Show.NONE,
-                new SongTimeline.Options(true, SongTimeline.Below.NEXT, false, 12, 1.1f, 1, SongTimeline.Sparkle.BARS, Spread.LAYERED, 16, sides, uneven, faces));
+                new SongTimeline.Options(true, SongTimeline.Below.NEXT, false, 12, 1.1f, 1, SongTimeline.Sparkle.GLIMMER, Spread.LAYERED, 16, sides, uneven, faces));
     }
 
     private static List<Echo> clear(Scene s, int side) { return s.echoes().stream().filter(e -> e.side() == side && e.blur() < 0.5f && e.distance() < 60).toList(); }

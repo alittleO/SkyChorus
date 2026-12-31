@@ -18,7 +18,7 @@ import java.util.List;
 import org.junit.Test;
 
 public class TrackTest {
-    private static Options options(int wings, Spread spread) { return new Options(true, Below.NEXT, false, wings, 0.9f, 1, dev.skychorus.common.timeline.SongTimeline.Sparkle.BARS, spread, 24); }
+    private static Options options(int wings, Spread spread) { return new Options(true, Below.NEXT, false, wings, 0.9f, 1, dev.skychorus.common.timeline.SongTimeline.Sparkle.GLIMMER, spread, 24); }
 
     private static SongTimeline settle(Track track, Options options) throws InterruptedException {
         long end = System.nanoTime() + 10_000_000_000L;

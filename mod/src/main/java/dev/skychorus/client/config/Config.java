@@ -11,6 +11,7 @@ import dev.skychorus.client.config.Setting.Choice;
 import dev.skychorus.client.config.Setting.Range;
 import dev.skychorus.client.config.Setting.Text;
 import dev.skychorus.client.config.Setting.Toggle;
+import dev.skychorus.client.play.PlayMode;
 import dev.skychorus.common.Told;
 import dev.skychorus.common.song.Loudness;
 import dev.skychorus.common.timeline.SongTimeline.Below;
@@ -51,7 +52,7 @@ public final class Config {
     public enum Words { AUTO, NETEASE, LRCLIB }
 
     /** 设置文件的版本。以前每次保存都把默认值一起写下，默认值改了以后要认得出来。 */
-    private static final int VERSION = 7;
+    private static final int VERSION = 8;
 
     private final List<Setting<?>> all = new ArrayList<>();
     private final Path file;
@@ -71,7 +72,7 @@ public final class Config {
     public final Range follow = range("follow", 0, 0, 100);
     public final Range sides = range("sides", 1, 1, 4);
     public final Range dust = range("dust", 100, 0, 200);
-    public final Choice<Sparkle> sparkle = choice("dust.style", Sparkle.BARS);
+    public final Choice<Sparkle> sparkle = choice("dust.style", Sparkle.DUST);
     public final Toggle wings = toggle("wings", true);
     public final Range wingCount = range("wings.count", 12, 1, 14);
     public final Toggle wingUneven = toggle("wings.uneven", true);
@@ -88,6 +89,7 @@ public final class Config {
     public final Toggle titleLyric = toggle("title.lyric", true);
 
     public final Range volume = range("volume", 80, 0, 100);
+    public final Choice<PlayMode> playMode = choice("play.mode", PlayMode.LOOP);
     public final Toggle hifi = toggle("hifi", false);
     public final Choice<Loudness.Mode> replayGain = choice("replaygain", Loudness.Mode.OFF);
     public final Choice<Field> field = choice("field", Field.OMNI);
@@ -190,6 +192,7 @@ public final class Config {
         if (version < 5 && is(root, "distance", "48")) root.remove("distance");
         if (version < 6 && is(root, "wings.fonts", "true")) root.remove("wings.fonts");
         if (version < 7 && is(root, "distance", "24")) root.remove("distance");
+        if (version < 8 && is(root, "dust.style", "bars")) root.remove("dust.style");
         // 写着已经拿掉的字体时，不声不响地换回默认的。
         for (String gone : RETIRED) for (String key : List.of("font", "font.latin")) if (is(root, key, gone)) root.remove(key);
     }

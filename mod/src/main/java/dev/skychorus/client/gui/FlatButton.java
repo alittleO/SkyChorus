@@ -14,7 +14,7 @@ final class FlatButton extends AbstractButton {
     private Supplier<Icon> icon;
     private Supplier<Component> label;
     private BooleanSupplier usable = () -> true, lit;
-    private boolean main;
+    private boolean main, told;
 
     FlatButton(int x, int y, int w, int h, Component text, Runnable press) {
         super(x, y, w, h, text);
@@ -30,6 +30,8 @@ final class FlatButton extends AbstractButton {
     FlatButton tab(BooleanSupplier next) { lit = next; return this; }
     /** 这个界面里最要紧的那个按钮。 */
     FlatButton main() { main = true; return this; }
+    /** 只有图标的按钮，指着时写出名字。 */
+    FlatButton told() { told = true; return this; }
     FlatButton tall(int h) { height = h; return this; }
 
     @Override
@@ -38,7 +40,10 @@ final class FlatButton extends AbstractButton {
     @Override
     protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partial) {
         active = usable.getAsBoolean();
-        setMessage(label.get());
+        // 没变就不换，名字才能一直浮在那里。
+        Component now = label.get();
+        if (!now.equals(getMessage())) setMessage(now);
+        if (told && isHovered()) Ui.hint(getMessage());
         boolean hovered = active && isHoveredOrFocused(), on = lit != null && lit.getAsBoolean();
         if (main) {
             Ui.main(g, Ui.font(), getMessage(), getX(), getY(), width, height, active, hovered);

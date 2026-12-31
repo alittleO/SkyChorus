@@ -22,7 +22,7 @@ buildscript {
 plugins { id 'java-library' }
 
 group = 'dev.skychorus'
-version = '0.7.0+mc1.21.1'
+version = '0.7.1+mc1.21.1'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 // 第三方的 Opus 解码器单独一个源码集，看不到游戏和 Mod 的类，编译好后一起放进成品。

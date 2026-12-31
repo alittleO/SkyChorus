@@ -15,7 +15,7 @@ public final class SongPlayer implements Playing {
     private Playback leaving;
     private SpatialMix mix;
     private SoundField field = SoundField.PLAIN;
-    private boolean paused, gamePaused;
+    private boolean paused, gamePaused, broke;
     private float master = 1;
     private String device = "";
 
@@ -44,10 +44,14 @@ public final class SongPlayer implements Playing {
         mix.loudness(loudness());
         if (!playback.finished()) return null;
         String failure = playback.failure();
+        broke = failure != null;
         track = null;
         playback = null;
         return failure;
     }
+
+    /** 上一首没放完就断了。 */
+    public boolean broke() { return broke; }
 
     public void pause(boolean value) {
         paused = value;

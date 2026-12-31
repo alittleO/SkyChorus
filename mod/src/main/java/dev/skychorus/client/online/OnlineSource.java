@@ -9,7 +9,12 @@ import java.util.Map;
 public interface OnlineSource {
     /** 一条链接打开以后的样子。单曲只有一首，title 为空。 */
     record Page(String title, List<OnlineSong> songs) {
+        public static final Page EMPTY = new Page("", List.of());
+
         static Page of(OnlineSong song) { return new Page("", List.of(song)); }
+
+        /** 能一首接一首放下去的歌单或专辑。搜到的几首和单曲不算，为空。 */
+        public List<OnlineSong> list() { return title.isEmpty() ? List.of() : songs; }
     }
 
     /**

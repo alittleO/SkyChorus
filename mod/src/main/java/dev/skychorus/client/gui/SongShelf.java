@@ -50,6 +50,9 @@ final class SongShelf {
         reload();
     }
 
+    /** 收件箱里的全部歌，不管此刻搜着什么。 */
+    List<Song> mine() { return all; }
+
     private boolean shared() { return both && library; }
 
     /** @param lit 哪一首亮着 */

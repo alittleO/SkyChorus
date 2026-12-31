@@ -6,6 +6,7 @@ import static dev.skychorus.client.gui.Ui.PAD;
 import static dev.skychorus.client.gui.Ui.TIGHT;
 
 import dev.skychorus.client.compat.NetMusicDiscs;
+import dev.skychorus.client.gui.Shapes.Icon;
 import dev.skychorus.client.play.Stage.Listen;
 import dev.skychorus.client.sky.FontFolder;
 import dev.skychorus.client.sky.SkyLayout;
@@ -31,8 +32,10 @@ final class WalkmanScreen extends DeviceScreen {
     private static Source source = Source.MINE;
     /** 高级设置展开着没有。关掉界面再打开还是老样子。 */
     private static boolean advanced;
-    /** 世界广播那一块的高度，音量滑块的宽度，封面的边长，封面连同右边的空隙。封面和播放键一样高。 */
-    private static final int BANNER = 42, VOLUME = 136, SLEEVE = 24, BESIDE = SLEEVE + 8;
+    /** 世界广播那一块的高度，音量滑块最宽多少，封面的边长，封面连同右边的空隙。封面和播放键一样高。 */
+    private static final int BANNER = 42, VOLUME = 130, SLEEVE = 24, BESIDE = SLEEVE + 8;
+    /** 播放键两旁的小按钮有多宽，隔多远，五个按钮一共占多宽。 */
+    private static final int SMALL = 18, APART = 2, LEAD = SLEEVE + 4 * (SMALL + APART) + 8;
 
     private final SongShelf shelf;
     private final OnlineShelf online;
@@ -79,7 +82,7 @@ final class WalkmanScreen extends DeviceScreen {
         follow = null;
         switch (source) {
             case MINE -> {
-                shelf.build(this, x, under, half, foot - under - FIELD_H - TIGHT, song -> song.own().equals(studio.stage().mine()) || playing(song.own()), song -> studio.stage().play(song.own(), say()));
+                shelf.build(this, x, under, half, foot - under - FIELD_H - TIGHT, song -> song.own().equals(studio.stage().mine()) || playing(song.own()), song -> studio.stage().play(song.own(), shelf.mine(), say()));
                 int each = (half - TIGHT) / 2;
                 button(x, foot - FIELD_H, each, tr("walkman.folder"), () -> Util.getPlatform().openPath(studio.stage().inbox().home()));
                 button(x + half - each, foot - FIELD_H, each, tr("walkman.reload"), shelf::reload);
@@ -108,20 +111,39 @@ final class WalkmanScreen extends DeviceScreen {
         y += FIELD_H + TIGHT;
         pane = place(new RowPane(right, y, rightWidth, foot - y, rows()));
 
-        // 电脑播放器只读不控，跟着它时播放键按不动，停止就是不再跟随。
-        AirBar.transport(this, studio.stage()::toggle, studio.stage()::minePlaying, () -> studio.stage().mine() != null, studio.stage()::stop, () -> studio.stage().mineTitle() != null);
-        int bar = bar(), art = x + AirBar.LEAD, from = art + BESIDE, room = w - 2 * PAD - AirBar.LEAD - BESIDE - VOLUME - GAP;
+        transport(x, bar());
+        int bar = bar(), art = x + LEAD, from = art + BESIDE, loud = Math.min(VOLUME, Math.round(w * 0.27f)), room = w - 2 * PAD - LEAD - BESIDE - loud - GAP;
         place(new Scrubber(from, bar + 14, room, studio.stage()::mineAt, studio.stage()::mineLength, studio.stage()::seekable, studio.stage()::seek));
         // 音量没有底色，右端和上面的面板对齐。
-        place(new RowPane(left + w - PAD - VOLUME, bar, VOLUME + Row.EDGE, 26, List.of(rows.of(studio.config().volume, "")), true));
+        place(new RowPane(left + w - PAD - loud, bar, loud + Row.EDGE, 26, List.of(rows.of(studio.config().volume, "")), true));
         addRenderableOnly((g, mx, my, p) -> {
             String song = studio.stage().mineTitle();
             sleeve.draw(g, studio.stage().mineCover(), art, bar + 1, SLEEVE, song != null, studio.config().calm.get());
             String player = studio.stage().outside() ? studio.desktop().player() : null, side = player == null ? "" : tr("desktop.from", player).getString();
             int rest = room - (side.isEmpty() ? 0 : font.width(side) + GAP);
-            Ui.clipped(g, font, song == null ? tr("walkman.idle").getString() : song, from, bar + 3, rest, song == null ? Ui.SOFT : Ui.TEXT);
+            String coming = studio.stage().coming();
+            Ui.clipped(g, font, song != null ? song : coming != null ? tr("stage.fetching", coming).getString() : tr("walkman.idle").getString(), from, bar + 3, rest, song == null ? Ui.SOFT : Ui.TEXT);
             if (!side.isEmpty()) g.drawString(font, side, from + room - font.width(side), bar + 3, Ui.FAINT, false);
         });
+    }
+
+    /** 上一首、播放、下一首、停止、播放模式。电脑播放器只读不控，跟着它时前三个按不动，停止就是不再跟随。 */
+    private void transport(int x, int bar) {
+        var stage = studio.stage();
+        int step = SMALL + APART, next = x + step + SLEEVE + APART;
+        button(x, bar + 1, SMALL, tr("previous"), () -> stage.step(true, say())).tall(SLEEVE).icon(() -> Icon.PREVIOUS).told().when(stage::steps);
+        button(x + step, bar + 1, SLEEVE, tr("play"), () -> stage.toggle(say())).tall(SLEEVE).icon(() -> stage.minePlaying() ? Icon.PAUSE : Icon.PLAY).when(stage::playable);
+        button(next, bar + 1, SMALL, tr("next"), () -> stage.step(false, say())).tall(SLEEVE).icon(() -> Icon.NEXT).told().when(stage::steps);
+        button(next + step, bar + 1, SMALL, tr("stop"), stage::stop).tall(SLEEVE).icon(() -> Icon.STOP).when(() -> stage.mineTitle() != null || stage.coming() != null);
+        var mode = studio.config().playMode;
+        button(next + 2 * step, bar + 1, SMALL, Component.empty(), () -> mode.set(mode.get().next())).tall(SLEEVE).label(() -> SettingRows.value(mode.get())).told()
+                .icon(() -> switch (mode.get()) {
+                    case LOOP -> Icon.LOOP;
+                    case SHUFFLE -> Icon.SHUFFLE;
+                    case REPEAT -> Icon.REPEAT;
+                    case ORDER -> Icon.ORDER;
+                    case ONCE -> Icon.ONCE;
+                });
     }
 
     private boolean playing(Song song) { return studio.stage().heard() == null && studio.songs().track() != null && studio.songs().track().song().equals(song); }
@@ -173,6 +195,7 @@ final class WalkmanScreen extends DeviceScreen {
                 }
             }
             case SOUND -> {
+                out.add(rows.menu(this, c.playMode).hint(tr("walkman.mode.hint")));
                 out.add(rows.of(c.hifi).hint(tr("walkman.hifi.hint")));
                 out.add(rows.menu(this, c.replayGain).hint(tr("walkman.replaygain.hint")));
                 out.add(rows.menu(this, c.field).hint(tr("walkman.field.hint")));

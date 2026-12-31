@@ -20,6 +20,7 @@ import dev.skychorus.common.timeline.Show.Kind;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.commands.CommandSourceStack;
@@ -55,6 +56,8 @@ public final class SongCommands {
                 .then(Commands.literal("seek").then(Commands.argument("seconds", DoubleArgumentType.doubleArg(0, 86_400))
                         .executes(c -> seek(c, DoubleArgumentType.getDouble(c, "seconds")))))
                 .then(Commands.literal("stop").executes(this::stop))
+                .then(Commands.literal("next").executes(c -> step(c, false)))
+                .then(Commands.literal("previous").executes(c -> step(c, true)))
                 .then(Commands.literal("volume").executes(c -> volume(c, config.volume.get()))
                         .then(Commands.argument("percent", IntegerArgumentType.integer(0, 100))
                                 .executes(c -> volume(c, IntegerArgumentType.getInteger(c, "percent")))))
@@ -97,7 +100,7 @@ public final class SongCommands {
 
     private int play(CommandContext<CommandSourceStack> context, String name) {
         try {
-            stage.play(stage.inbox().find(name), say(context));
+            stage.play(stage.inbox().find(name), List.copyOf(stage.inbox().songs()), say(context));
         } catch (IOException | IllegalArgumentException e) {
             say(context, e.getMessage());
             return 0;
@@ -128,6 +131,15 @@ public final class SongCommands {
         boolean playing = stage.mineTitle() != null;
         stage.stop();
         say(context, playing ? Told.say("songs.stopped") : stage.heard() == null ? Told.say("lyrics.idle") : Told.say("songs.quiet"));
+        return 1;
+    }
+
+    private int step(CommandContext<CommandSourceStack> context, boolean back) {
+        if (!stage.steps()) {
+            say(context, stage.heard() != null ? Told.say("songs.air") : stage.outside() ? Told.say("songs.desktop") : Told.say("songs.alone"));
+            return 0;
+        }
+        stage.step(back, say(context));
         return 1;
     }
 

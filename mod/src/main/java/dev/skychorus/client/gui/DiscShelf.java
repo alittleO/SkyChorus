@@ -61,7 +61,7 @@ final class DiscShelf {
             screen.note(tr("disc.sure", d.host()).getString(), Ui.WARN);
         } else {
             asked = null;
-            studio.stage().play(d.song(), screen.say());
+            studio.stage().play(d.song(), NetMusicDiscs.list(all, d), screen.say());
         }
     }
 }

@@ -438,7 +438,7 @@ public class SkyMeshTest {
         for (float t = 0; t < 0.5f; t += 0.01f) assertTrue(SkyLayout.daylight(t) >= SkyLayout.daylight(t + 0.01f));
     }
 
-    /** 一根竖条的中线、底、顶，平面坐标，以及底部的半宽。 */
+    /** 一根微芒的中线、底、顶，平面坐标，以及底部的半宽。 */
     private static float[] bar(Plane plane, float[] d, int from) {
         int c = from + 2 * SkyMesh.STRIDE;
         float[] low = plane.locate(new Direction(d[from], d[from + 1], d[from + 2])), high = plane.locate(new Direction(d[c], d[c + 1], d[c + 2]));
@@ -463,7 +463,6 @@ public class SkyMeshTest {
                     assertTrue("顶端也不离开字太远", bar[2] < SkyMesh.BASE + SkyMesh.GLYPH * 1.8f);
                     assertTrue("细细的一根", bar[3] * FOCAL >= 0.9f && bar[3] < 0.045f * SkyMesh.GLYPH);
                     assertEquals("着色器拿到的高度和画出来的一致", (bar[2] - bar[1]) / bar[3], d[9], 0.02 * d[9]);
-                    if (age >= 0.3f && age <= 0.6f) assertTrue("是短短的一条，不是一个点 " + d[9], d[9] >= 1.8f && d[9] < 6.5f);
                     // 贴着天盖时跟着字一起弯。
                     var bent = SkyLayout.Dome.of(plane, 1, RADIUS, 1, 11);
                     float[] p = plane.locate(new Direction(d[0], d[1], d[2])), q = bent.locate(curved(scene, 1, ELEVATION, plane).get(0));
@@ -474,18 +473,19 @@ public class SkyMeshTest {
         }
     }
 
-    /** 尾巴是断开的两三粒碎点，越往上越小，连竖条一起只有字高的三成左右，也不横着散开。 */
+    /** 尾巴是断开的一到四粒碎点，有大有小，隔得有远有近，连亮的一截一起不到字高的四成多，也不怎么横着散开。 */
     @Test
     public void barsEndInAFewGlitteringSpecks() {
         var plane = SkyLayout.plane(YAW, ELEVATION);
-        float longest = 0, flash = 0, calm = 9;
+        float longest = 0, flash = 0, calm = 9, near = 9, far = 0;
+        var amounts = new java.util.TreeSet<Integer>();
         for (int i = 0; i < 40; i++) for (float age : new float[] {0.3f, 0.45f, 0.6f}) {
             var mesh = new SkyMesh();
             mesh.build(new Scene(List.of(), List.of(), List.of(new Scene.Mote("一二三四五", 2.5f, 0, age, 0, (i * 0.618f) % 1, 1, true)), 0, 0), SkyMeshTest::glyphs,
                     new SkyMesh.View(true, plane, plane, 0, RADIUS, 0, YAW, 1, 0, 0, 0, Palette.ROSE, 0, 1080, 11, FOCAL, 1));
             float[] d = mesh.data(), bar = bar(plane, d, 0);
             int specks = mesh.size() / (6 * SkyMesh.STRIDE) - 1;
-            assertTrue("两三粒 " + specks, specks == 2 || specks == 3);
+            amounts.add(specks);
             float below = bar[2] + bar[3], size = bar[3] * FOCAL;
             for (int k = 1; k <= specks; k++) {
                 int at = k * 6 * SkyMesh.STRIDE;
@@ -493,8 +493,10 @@ public class SkyMeshTest {
                 float core = d[at + SkyMesh.STRIDE + 3] / d[at + 9];
                 float[] p = plane.locate(new Direction(d[at], d[at + 1], d[at + 2]));
                 assertTrue("和下面的断开 " + k, p[1] - core / FOCAL > below - 0.004f * SkyMesh.GLYPH);
-                assertTrue("比竖条细", core < size);
-                assertEquals("就在竖条正上方", bar[0], p[0], 0.03f * SkyMesh.GLYPH);
+                assertTrue("比微芒细", core < size);
+                assertEquals("就在微芒上方", bar[0], p[0], 0.06f * SkyMesh.GLYPH);
+                near = Math.min(near, p[1] - core / FOCAL - below);
+                far = Math.max(far, p[1] - core / FOCAL - below);
                 below = p[1] + core / FOCAL;
                 flash = Math.max(flash, d[at + 10] - 2);
                 calm = Math.min(calm, d[at + 10] - 2);
@@ -502,7 +504,30 @@ public class SkyMeshTest {
             longest = Math.max(longest, below - bar[1]);
         }
         assertTrue("不能太长 " + longest / SkyMesh.GLYPH, longest < 0.42f * SkyMesh.GLYPH);
+        assertEquals("粒数各不相同", java.util.Set.of(1, 2, 3, 4), amounts);
+        assertTrue("隔得有远有近 " + near / SkyMesh.GLYPH + " " + far / SkyMesh.GLYPH, near < 0.02f * SkyMesh.GLYPH && far > 0.04f * SkyMesh.GLYPH);
         assertTrue("各闪各的 " + calm + " " + flash, calm < 0.05f && flash > 0.95f);
+    }
+
+    /** 同一刻冒出的一排微芒，高矮、粗细、快慢都不同，不像一把梳子。 */
+    @Test
+    public void noTwoGlimmersAreAlike() {
+        var plane = SkyLayout.plane(YAW, ELEVATION);
+        var tall = new ArrayList<Float>();
+        var wide = new ArrayList<Float>();
+        var high = new ArrayList<Float>();
+        for (int i = 0; i < 300; i++) {
+            float[] bar = bar(plane, build(new Scene(List.of(), List.of(), List.of(new Scene.Mote("一二三四五", 2.5f, 0, 0.5f, 0, (i + 0.5f) / 300, 1, true)), 0, 0), 1, 0), 0);
+            tall.add((bar[2] - bar[1]) / SkyMesh.GLYPH);
+            wide.add(bar[3] / SkyMesh.GLYPH);
+            high.add((bar[1] - SkyMesh.BASE) / SkyMesh.GLYPH);
+        }
+        for (var all : List.of(tall, wide, high)) all.sort(null);
+        assertTrue("多数很短 " + tall.get(150), tall.get(150) < 0.06f);
+        assertTrue("少数高挑，但不过分 " + tall.getLast(), tall.getLast() > 0.12f && tall.getLast() < 0.2f);
+        assertTrue("高的比矮的长好几倍 " + tall.get(30) + " " + tall.get(270), tall.get(270) > 4 * tall.get(30));
+        assertTrue("有粗有细 " + wide.get(30) + " " + wide.get(270), wide.get(270) > 1.5f * wide.get(30));
+        assertTrue("升得有高有低 " + high.get(30) + " " + high.get(270), high.get(270) - high.get(30) > 0.25f);
     }
 
     /** 唱到第二行时，字顶的光夹在两行中间，不碰上一行里 g、y 这些字母的尾巴。 */
@@ -516,12 +541,12 @@ public class SkyMeshTest {
             for (int k = 6 * SkyMesh.STRIDE; k < whole.length; k += 6 * SkyMesh.STRIDE)
                 if (whole[k + 7] == SkyMesh.MOTE) assertTrue("碎点也不顶进去", plane.locate(new Direction(whole[k], whole[k + 1], whole[k + 2]))[1] < under);
             assertTrue("在第二行的字顶上", bar[1] > SkyMesh.BASE + SkyMesh.GLYPH * 0.48f);
-            assertTrue("竖条不顶进上一行 " + bar[2], bar[2] < under);
+            assertTrue("微芒不顶进上一行 " + bar[2], bar[2] < under);
             tallest = Math.max(tallest, bar[2] - bar[1]);
             float[] d = build(new Scene(List.of(), List.of(), List.of(new Scene.Mote("晚风把整个|操场吹成了海", 8, 0, age, hold, seed, 1, false)), 0, 0), 1, 0);
             assertTrue("星尘也不顶进去", plane.locate(new Direction(d[0], d[1], d[2]))[1] < under);
         }
-        assertTrue("仍然看得出是竖条 " + tallest, tallest > 0.07f * SkyMesh.GLYPH);
+        assertTrue("仍然看得出是一根 " + tallest, tallest > 0.07f * SkyMesh.GLYPH);
     }
 
     @Test
@@ -816,7 +841,7 @@ public class SkyMeshTest {
         float size = 0.9f;
         for (var spread : SongTimeline.Spread.values()) {
             var song = new SongTimeline(Lyrics.parse(lrc.toString()), Show.NONE,
-                    new SongTimeline.Options(true, SongTimeline.Below.NEXT, false, 12, size, 0, SongTimeline.Sparkle.BARS, spread, 11));
+                    new SongTimeline.Options(true, SongTimeline.Below.NEXT, false, 12, size, 0, SongTimeline.Sparkle.GLIMMER, spread, 11));
             for (float curve : new float[] {0, 1, 1.5f}) {
                 var plane = SkyLayout.plane(YAW, ELEVATION);
                 var dome = SkyLayout.Dome.of(plane, curve, RADIUS, size, 11);

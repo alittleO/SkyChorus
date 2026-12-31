@@ -84,7 +84,7 @@ public final class SkyChorusClient {
     public SkyChorusClient(IEventBus modBus) {
         var sky = new SkyRenderer(program, config);
         var words = new Lyricist(program, config, new LyricStore(game), List.of(new NetEaseLyrics(new NetEase(web)), new LrcLib()));
-        stage = new Stage(songs, desktop, program, sky, speakers, station, inbox, depot, online, words);
+        stage = new Stage(songs, desktop, program, sky, speakers, station, inbox, depot, online, words, config.playMode::get);
         var screens = new DeviceScreens(new Studio(config, songs, program, sky, stage, words, station, depot, desktop, online));
         Devices.connect(screens);
         StationNet.client(receiver(screens));

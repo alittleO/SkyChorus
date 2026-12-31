@@ -14,6 +14,7 @@ import dev.skychorus.client.compat.NetMusicDiscs.Disc;
 import dev.skychorus.client.desktop.Desktop;
 import dev.skychorus.client.online.Online;
 import dev.skychorus.client.online.OnlineSong;
+import dev.skychorus.client.online.OnlineSource.Page;
 import dev.skychorus.client.play.Stage;
 import dev.skychorus.common.Told;
 import dev.skychorus.common.online.OnlineLink.Site;
@@ -36,7 +37,7 @@ public final class OnlineCommands {
     private final Desktop desktop;
     private final Path game;
     /** 上次找到的，用编号点。 */
-    private List<OnlineSong> found = List.of();
+    private Page found = Page.EMPTY;
     private List<Disc> discs = List.of();
 
     public OnlineCommands(Stage stage, Online online, Desktop desktop, Path gameDirectory) {
@@ -73,14 +74,14 @@ public final class OnlineCommands {
     private int find(CommandContext<CommandSourceStack> context, String words, Site site) {
         say(context, Told.say("find.searching"));
         online.find(words, site, page -> {
-            found = page.songs();
-            if (found.isEmpty()) {
+            found = page;
+            if (page.songs().isEmpty()) {
                 say(context, Told.say("online.none"));
                 return;
             }
-            say(context, Told.say("find.found", (page.title().isEmpty() ? "" : Told.say("find.title", page.title())), found.size(), (found.size() > SHOWN ? Told.say("find.more", SHOWN) : "")));
-            for (int i = 0; i < Math.min(SHOWN, found.size()); i++) {
-                OnlineSong s = found.get(i);
+            say(context, Told.say("find.found", (page.title().isEmpty() ? "" : Told.say("find.title", page.title())), page.songs().size(), (page.songs().size() > SHOWN ? Told.say("find.more", SHOWN) : "")));
+            for (int i = 0; i < Math.min(SHOWN, page.songs().size()); i++) {
+                OnlineSong s = page.songs().get(i);
                 suggest(context, "  " + (i + 1) + "  " + s.name() + (s.bar() == null ? "" : Told.say("brackets", s.bar().tag())), "/skychorus online play " + (i + 1));
             }
         }, reason -> say(context, reason));
@@ -92,11 +93,11 @@ public final class OnlineCommands {
     }
 
     private int play(CommandContext<CommandSourceStack> context, int number) {
-        if (number > found.size()) {
+        if (number > found.songs().size()) {
             say(context, Told.say("find.missing"));
             return 0;
         }
-        stage.play(found.get(number - 1), say(context));
+        stage.play(found.songs().get(number - 1), found.list(), say(context));
         return 1;
     }
 
@@ -161,7 +162,7 @@ public final class OnlineCommands {
         Disc d = discs.get(number - 1);
         if (d.refuse() != null) say(context, d.refuse());
         else if (d.host() != null && !sure) suggest(context, Told.say("disc.confirm", d.host().toLowerCase(Locale.ROOT)), "/skychorus disc " + number + " confirm");
-        else stage.play(d.song(), say(context));
+        else stage.play(d.song(), NetMusicDiscs.list(discs, d), say(context));
         return 1;
     }
 }

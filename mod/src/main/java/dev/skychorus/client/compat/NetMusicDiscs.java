@@ -74,6 +74,11 @@ public final class NetMusicDiscs {
         return type.codec().encodeStart(JsonOps.INSTANCE, value).result().map(json -> read(json, false)).orElse(null);
     }
 
+    /** 从 picked 起能一张张接着放的唱片。要连到陌生网站的，玩家没有点头就不排进去。 */
+    public static List<OnlineSong> list(List<Disc> all, Disc picked) {
+        return all.stream().filter(d -> d.equals(picked) || d.refuse == null && d.host == null).map(Disc::song).toList();
+    }
+
     /** config/net_music/music.json，NetMusic 自己的歌单。没有时为空。 */
     public static List<Disc> listed(Path gameDirectory) throws IOException { return list(gameDirectory.resolve("config").resolve("net_music").resolve("music.json")); }
 

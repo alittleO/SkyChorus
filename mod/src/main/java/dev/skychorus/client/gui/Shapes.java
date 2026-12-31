@@ -49,6 +49,51 @@ final class Shapes {
             g.fill(new RoundRectangle2D.Float(13.5f, 5, 4, 14, 2, 2));
         }),
         STOP(g -> g.fill(new RoundRectangle2D.Float(6, 6, 12, 12, 3, 3))),
+        PREVIOUS(g -> {
+            var p = new Path2D.Float();
+            p.moveTo(17.5, 6.5);
+            p.lineTo(9.5, 12);
+            p.lineTo(17.5, 17.5);
+            p.closePath();
+            g.fill(p);
+            g.draw(p);
+            line(g, 6, 6.5f, 6, 17.5f);
+        }),
+        NEXT(g -> {
+            var p = new Path2D.Float();
+            p.moveTo(6.5, 6.5);
+            p.lineTo(14.5, 12);
+            p.lineTo(6.5, 17.5);
+            p.closePath();
+            g.fill(p);
+            g.draw(p);
+            line(g, 18, 6.5f, 18, 17.5f);
+        }),
+        /** 下面五个依次是 PlayMode 里的五种。 */
+        LOOP(Icon::ring),
+        SHUFFLE(g -> {
+            line(g, 3.5f, 7, 7.5f, 7, 15, 17, 20, 17);
+            line(g, 3.5f, 17, 7.5f, 17, 9.6f, 14.2f);
+            line(g, 12.9f, 9.8f, 15, 7, 20, 7);
+            line(g, 17.5f, 4.5f, 20, 7, 17.5f, 9.5f);
+            line(g, 17.5f, 14.5f, 20, 17, 17.5f, 19.5f);
+        }),
+        REPEAT(g -> {
+            ring(g);
+            line(g, 11, 10.6f, 12.4f, 9.8f, 12.4f, 14.2f);
+        }),
+        ORDER(g -> {
+            line(g, 4, 6.5f, 12.5f, 6.5f);
+            line(g, 4, 12, 12.5f, 12);
+            line(g, 4, 17.5f, 9.5f, 17.5f);
+            line(g, 17, 6, 17, 18);
+            line(g, 14, 15, 17, 18, 20, 15);
+        }),
+        ONCE(g -> {
+            line(g, 4, 12, 14.5f, 12);
+            line(g, 10.5f, 8, 14.5f, 12, 10.5f, 16);
+            line(g, 19, 6.5f, 19, 17.5f);
+        }),
         SEARCH(g -> {
             g.draw(new Ellipse2D.Float(4, 4, 13, 13));
             g.draw(new Line2D.Float(15.5f, 15.5f, 20, 20));
@@ -64,6 +109,22 @@ final class Shapes {
 
         private final Consumer<Graphics2D> paint;
         Icon(Consumer<Graphics2D> paint) { this.paint = paint; }
+
+        /** 首尾相接的两个箭头。 */
+        private static void ring(Graphics2D g) {
+            var p = new Path2D.Float();
+            p.moveTo(4.5, 11);
+            p.lineTo(4.5, 10);
+            p.quadTo(4.5, 6.5, 8, 6.5);
+            p.lineTo(18.5, 6.5);
+            p.moveTo(19.5, 13);
+            p.lineTo(19.5, 14);
+            p.quadTo(19.5, 17.5, 16, 17.5);
+            p.lineTo(5.5, 17.5);
+            g.draw(p);
+            line(g, 16, 4, 18.5f, 6.5f, 16, 9);
+            line(g, 8, 15, 5.5f, 17.5f, 8, 20);
+        }
 
         private static void line(Graphics2D g, float... at) {
             var p = new Path2D.Float();
