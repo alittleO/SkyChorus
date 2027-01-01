@@ -10,7 +10,7 @@
 
 ## 当前进度
 
-当前版本 **0.7.0**，适用于 Minecraft **1.21.1 / NeoForge 21.1.72+**（已在下限 21.1.72 实机验证启动与运行，JDK 21），**MIT 开源协议**，**0 Mixin**。378 项单元测试通过，专用服务端类加载检查通过，中英文双语完整覆盖（905 个语言键，零缺漏）。成品位于 [Mod JAR](mod/build/libs/skychorus-0.7.0+mc1.21.1.jar)（约 27.1 MB）或 [体验包](mod/build/pack/SkyChorus-体验包-0.7.0.mrpack)。[构建与验证步骤](mod/README.md)
+当前版本 **0.7.2**，适用于 Minecraft **1.21.1 / NeoForge 21.1.72+**（已在下限 21.1.72 实机验证启动与运行，JDK 21），**MIT 开源协议**，**0 Mixin**。409 项单元测试通过，专用服务端类加载检查通过，中英文双语完整覆盖（951 个语言键，零缺漏）。成品在 [GitHub 发布页](https://github.com/alittleO/SkyChorus/releases/tag/v0.7.2) 下载（JAR 约 27.2 MB）。[构建与验证步骤](mod/README.md)
 
 ## 已实现的特性
 
@@ -50,7 +50,7 @@
 - **服务端曲库、在线白名单与权限**：在线取来的歌禁止直接向全服广播；服主需先用 `/skystation source add <域名>` 放行来源域名（默认空名单），再经投稿与审核入库，服务端不主动访问外链。支持服主 `server/inbox/` 一键上架、公共歌单连播、配额控制与下架清缓存。
 
 ### 快速试用
-1. 将 [mod/build/libs/](mod/build/libs/) 中最新的 Mod JAR 放入独立的 Minecraft 1.21.1 / NeoForge 21.1.264 测试实例 `mods/`（不要同时放两个版本）。
+1. 从 [GitHub 发布页](https://github.com/alittleO/SkyChorus/releases/latest) 下载最新的 Mod JAR，放入独立的 Minecraft 1.21.1 / NeoForge 21.1.264 测试实例 `mods/`（不要同时放两个版本）。
 2. 将本地音频与同名歌词放入 `<实例目录>/skychorus/client/inbox/`（开发时可加 JVM 参数 `-Dskychorus.inbox=D:\Games\Minecraft\SkyChorus\local\client\inbox` 直接读取开发收件箱），或直接在随身听「在线 / 电脑」页使用在线取歌与桌面播放器跟随。
 3. 进游戏从创造模式物品栏「天际回响」取出 **天际随身听** / **宇宙闪烁仪** / **智子** / **广播喇叭**，或先输入 `/skychorus sky demo song` 免备歌预览。完整命令与配置说明见 [mod/README.md](mod/README.md)。
 
