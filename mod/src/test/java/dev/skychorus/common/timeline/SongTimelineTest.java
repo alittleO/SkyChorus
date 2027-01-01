@@ -27,21 +27,21 @@ public class SongTimelineTest {
     }
 
     @Test
-    public void lineIsInPlaceExactlyOnItsStamp() {
+    public void theChangeIsCentredOnTheStamp() {
         var t = song(SONG);
-        assertEquals(1, cue(t.at(8_000), "晚风").rise(), 0);
-        assertEquals("提前 200 毫秒还在预告位", 0, cue(t.at(7_800), "晚风").rise(), 0);
-        float middle = cue(t.at(7_900), "晚风").rise();
-        assertTrue(middle > 0.4f && middle < 0.6f);
+        assertEquals("提前 100 毫秒还在预告位", 0, cue(t.at(7_900), "晚风").rise(), 0);
+        assertEquals("开口时正好走到一半", 0.5f, cue(t.at(8_000), "晚风").rise(), 1e-6);
+        assertEquals("再过 100 毫秒就位", 1, cue(t.at(8_100), "晚风").rise(), 0);
+        for (long ms = 8_000; ms < 8_050; ms += 5) assertTrue("字还没到，字顶先不亮", t.at(ms).glow() == null || t.at(ms).glow().alpha() < 0.3f);
     }
 
     @Test
     public void oldLineLeavesWhileTheNextRises() {
         var t = song(SONG);
-        Scene s = t.at(11_900);
-        assertEquals(cue(s, "晚风").leave(), cue(s, "树影").rise(), 0);
-        assertNull("到点后旧句已经退完", cue(t.at(12_000), "晚风"));
-        assertEquals("预告在前一句开始时就已出现", 1, cue(t.at(8_000), "树影").alpha(), 0);
+        for (long ms : new long[] {11_950, 12_000, 12_050}) assertEquals(cue(t.at(ms), "晚风").leave(), cue(t.at(ms), "树影").rise(), 0);
+        assertEquals("开口时旧句已经化完", 1, cue(t.at(12_000), "晚风").gone(), 0);
+        assertNull(cue(t.at(12_100), "晚风"));
+        assertEquals("预告在前一句就位时已经出现", 1, cue(t.at(8_100), "树影").alpha(), 0);
     }
 
     @Test
@@ -61,7 +61,7 @@ public class SongTimelineTest {
         var t = song(SONG);
         assertEquals("到点从头开始", 0, cue(t.at(8_000), "晚风").sung(), 0);
         float last = 0;
-        for (long ms = 8_000; ms <= 11_800; ms += 50) {
+        for (long ms = 8_000; ms <= 11_900; ms += 50) {
             Cue c = cue(t.at(ms), "晚风");
             assertTrue("只是估计的", c.loose());
             assertTrue("只往前走 " + ms, c.sung() >= last);
@@ -91,14 +91,14 @@ public class SongTimelineTest {
     @Test
     public void theOldLineIsGoneBeforeTheNextPreviewShows() {
         var t = song("[00:01.00]一一\n[00:03.00]二二\n[00:05.00]三三");
-        for (long ms = 2_790; ms <= 3_010; ms++) {
+        for (long ms = 2_890; ms <= 3_110; ms++) {
             Scene s = t.at(ms);
             Cue old = cue(s, "一一"), now = cue(s, "二二"), then = cue(s, "三三");
             if (now.rise() < 0.65f) assertNull("预告位上还有字在往上走 " + ms, then);
             if (then != null && old != null) assertEquals("旧句已经化完", 1, old.gone(), 0);
             if (old != null && old.gone() == 1) assertTrue("旧句的微芒一起收走", s.motes().stream().noneMatch(m -> m.text().equals("一一")));
         }
-        assertEquals("到点预告已经在了", 1, cue(t.at(3_000), "三三").alpha(), 1e-6);
+        assertEquals("就位时预告已经在了", 1, cue(t.at(3_100), "三三").alpha(), 1e-6);
         assertEquals(0, Scene.gone(0), 0);
         assertEquals("新句升到一半时已经化完", 1, Scene.gone(0.5f), 0);
     }
@@ -122,7 +122,8 @@ public class SongTimelineTest {
             long settled = s.cues().stream().filter(c -> c.rise() == 1 && c.leave() == 0 && c.alpha() == 1).count();
             assertTrue("同一刻只能有一句站定", settled <= 1);
         }
-        assertEquals(1, cue(t.at(1_100), "b").rise(), 0);
+        assertEquals("挤在一起时换得更快", 1, cue(t.at(1_125), "b").rise(), 0);
+        assertEquals(0, cue(t.at(1_125), "b").leave(), 0);
     }
 
     @Test
@@ -147,7 +148,7 @@ public class SongTimelineTest {
     public void offsetMovesWordsButNotLights() {
         var t = new SongTimeline(Lyrics.parse("[offset:1000]\n" + SONG), Show.parse(
                 "{\"events\":[{\"atMs\":8000,\"type\":\"starBloom\",\"strength\":1}]}"));
-        assertEquals(1, cue(t.at(7_000), "晚风").rise(), 0);
+        assertEquals(1, cue(t.at(7_100), "晚风").rise(), 0);
         assertEquals(0, t.at(7_130).bloom(), 0);
         assertEquals(1, t.at(8_130).bloom(), 1e-6);
     }
@@ -185,13 +186,13 @@ public class SongTimelineTest {
         var off = below(lrc, SongTimeline.Below.OFF);
         for (long ms = 1_000; ms < 16_000; ms += 7) {
             long now = ms;
-            boolean changing = java.util.stream.LongStream.of(5_000, 9_000, 13_000).anyMatch(s -> now > s - SongTimeline.TRANSITION && now < s);
+            boolean changing = java.util.stream.LongStream.of(1_000, 5_000, 9_000, 13_000).anyMatch(s -> Math.abs(now - s) < SongTimeline.TRANSITION / 2);
             if (!changing) assertTrue("只留主句，" + ms, off.at(ms).cues().stream().allMatch(c -> c.rise() == 1));
             float small = 0;
             for (Cue c : only.at(ms).cues()) if (c.rise() < 0.05f) small += c.alpha();
             assertTrue("译文收走以后下一句才升上来，" + ms, small <= 1.01f);
         }
-        for (var t : new SongTimeline[] {next, smart, only, off}) assertEquals("到点都已经就位", 1, cue(t.at(5_000), "Bell").alpha() * cue(t.at(5_000), "Bell").rise(), 1e-6);
+        for (var t : new SongTimeline[] {next, smart, only, off}) assertEquals("都按时就位", 1, cue(t.at(5_100), "Bell").alpha() * cue(t.at(5_100), "Bell").rise(), 1e-6);
     }
 
     @Test

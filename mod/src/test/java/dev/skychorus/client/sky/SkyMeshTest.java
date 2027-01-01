@@ -1,5 +1,6 @@
 package dev.skychorus.client.sky;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -190,6 +191,72 @@ public class SkyMeshTest {
                         inkBottom(q.get(rows - 1), 1) - inkTop(q.get(rows), size), 1e-4);
                 float lowest = inkBottom(q.get(q.size() - 1), size);
                 assertTrue("初始仰角下不沉到地平线以下，最低 " + lowest, lowest > horizon + 0.01);
+            }
+        }
+    }
+
+    /** 一段小字在这个译文大小下最上面和最下面的笔画在哪里。 */
+    private static float[] reach(Cue cue, float gloss, float elevation, float size, float curve) {
+        var plane = SkyLayout.plane(YAW, elevation);
+        var mesh = new SkyMesh();
+        mesh.build(new Scene(List.of(cue), 0, 0), SkyMeshTest::glyphs,
+                new SkyMesh.View(true, plane, plane, curve, RADIUS, 0, YAW, size, 0, 0, 0, Palette.ROSE, Palette.ROSE, 0, 1080, 11, FOCAL, 1, gloss));
+        float top = -9, bottom = 9, ground = 90, tall = TextBlock.ROW - 2 * SkyMesh.TRIM, blank = (tall - TextBlock.FONT) / 2 / tall;
+        float[] d = mesh.data();
+        for (int i = 0; i < mesh.size(); i += SkyMesh.STRIDE * 6) for (int side : new int[] {0, 1}) {
+            // 第一个三角形是左下、右下、右上，第二个的末尾是左上。
+            int low = i + side * SkyMesh.STRIDE, high = i + (side == 0 ? 5 : 2) * SkyMesh.STRIDE;
+            float[] at = new float[3];
+            for (int k = 0; k < 3; k++) at[k] = d[low + k] + (d[high + k] - d[low + k]) * blank;
+            var foot = new Direction(at[0], at[1], at[2]);
+            ground = Math.min(ground, (float)elevation(foot));
+            bottom = Math.min(bottom, plane.locate(foot)[1]);
+            for (int k = 0; k < 3; k++) at[k] = d[high + k] - (d[high + k] - d[low + k]) * blank;
+            top = Math.max(top, plane.locate(new Direction(at[0], at[1], at[2]))[1]);
+        }
+        return new float[] {top, bottom, ground};
+    }
+
+    @Test
+    public void onlyTheTranslationFollowsItsSize() {
+        Cue translation = next("树影沿着台阶", 0), coming = new Cue("树影沿着台阶", 0, 0, 1, 0, 0), sung = main("晚风把操场", 2);
+        float[] usual = reach(translation, 0.5f, 30, 1, 0);
+        for (float gloss : new float[] {0.4f, 0.6f, 0.75f, 1}) {
+            float[] now = reach(translation, gloss, 30, 1, 0);
+            assertEquals("上沿不动，和主句的空隙不变", usual[0], now[0], 2e-3);
+            assertEquals("只往下长", gloss / 0.5f, (now[0] - now[1]) / (usual[0] - usual[1]), 0.03);
+            assertArrayEquals("预告照旧", reach(coming, 0.5f, 30, 1, 0), reach(coming, gloss, 30, 1, 0), 0);
+            assertArrayEquals("主句照旧", reach(sung, 0.5f, 30, 1, 0), reach(sung, gloss, 30, 1, 0), 0);
+        }
+        float[] two = reach(next("树影沿着台阶|游上来了", 0), 1, 30, 1, 0), half = reach(next("树影沿着台阶|游上来了", 0), 0.5f, 30, 1, 0);
+        assertEquals("锚点够高，两行也照样放大", 2, (two[0] - two[1]) / (half[0] - half[1]), 0.03);
+    }
+
+    @Test
+    public void largeTranslationsStayAboveTheGround() {
+        for (float curve : new float[] {0, 1, 1.5f}) for (float size : new float[] {0.55f, 0.825f, 0.9f}) for (float elevation : new float[] {12, 15, 20, 40}) {
+            for (String text : new String[] {"树影沿着台阶游上来", "树影沿着台阶游上来|树影沿着台阶游"}) for (float gloss = 0.5f; gloss <= 1; gloss += 0.1f) {
+                float[] at = reach(next(text, 0), gloss, elevation, size, curve);
+                assertTrue("曲率 " + curve + "、大小 " + size + "、仰角 " + elevation + "、译文 " + gloss + "，" + text + " 最低 " + at[2], at[2] > 0);
+            }
+        }
+        // 锚点再低，也不会比平常小。
+        for (float elevation : new float[] {0, 3, 8}) {
+            float[] low = reach(next("树影沿着台阶|游上来了", 0), 1, elevation, 1, 0), usual = reach(next("树影沿着台阶|游上来了", 0), 0.5f, elevation, 1, 0);
+            assertTrue("仰角 " + elevation, low[0] - low[1] > usual[0] - usual[1] - 1e-4);
+        }
+    }
+
+    @Test
+    public void starsMakeRoomForALargeTranslation() {
+        var plane = SkyLayout.plane(YAW, 40);
+        for (float gloss : new float[] {0.5f, 1}) {
+            var mesh = new SkyMesh();
+            mesh.build(Scene.EMPTY, SkyMeshTest::glyphs, new SkyMesh.View(true, plane, plane, 0, RADIUS, 0, YAW, 1, 0.5f, 2 * SkyLayout.STARS, 0, Palette.ROSE, Palette.ROSE, 1.5, 1080, 11, FOCAL, 1, gloss));
+            float low = gloss == 1 ? reach(next("树影沿着台阶|游上来了", 0), 1, 40, 1, 0)[1] : -0.2f;
+            for (int i = 0; i < mesh.size(); i += SkyMesh.STRIDE) {
+                float[] at = plane.locate(new Direction(mesh.data()[i], mesh.data()[i + 1], mesh.data()[i + 2]));
+                assertTrue("译文 " + gloss, at == null || Math.abs(at[0]) > 0.69f || at[1] < low || at[1] > 0.257f);
             }
         }
     }

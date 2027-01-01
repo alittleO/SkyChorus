@@ -11,7 +11,7 @@ import java.util.stream.IntStream;
 
 /** 把歌词和演出标记换算成任意时刻的画面。没有内部状态，跳播和中途加入都直接得到正确结果。 */
 public final class SongTimeline {
-    /** 换句用时。到点时新句已经就位。 */
+    /** 换句用时。跨在标记点两边，正中落在开口那一刻。全放在标记点之前，眼睛会觉得字比歌声快。 */
     static final int TRANSITION = 200;
     /** 隔了一段空白再开口时，预告提前这么久出现。 */
     static final int LEAD_IN = 2_500;
@@ -96,8 +96,8 @@ public final class SongTimeline {
     public Scene at(long ms) {
         List<Cue> cues = new ArrayList<>(4);
         int now = current(ms);
-        // 当前句、下一句，以及换句途中才开始出现的再下一句。
-        for (int i = Math.max(0, now); i <= now + 2 && i < lines.size(); i++) {
+        // 刚开口时还没退完的上一句、当前句、下一句，以及换句途中才开始出现的再下一句。
+        for (int i = Math.max(0, now - 1); i <= now + 2 && i < lines.size(); i++) {
             Line line = lines.get(i);
             float rise = rise(i, ms), alpha = Curves.smooth((ms - appear(i)) / (float)(waits(i) ? SLOT_FADE : transition(i)));
             // 预告位上的前一句正在升上去，等它快要走开再露出来。
@@ -150,26 +150,30 @@ public final class SongTimeline {
         return low - 1;
     }
 
-    /** 两句挨得很近时缩短换句，不让动作叠在一起。 */
-    private int transition(int i) {
-        if (i == 0) return TRANSITION;
-        long gap = lines.get(i).startMs() - lines.get(i - 1).startMs();
-        return (int)Math.clamp(gap / 2, 1, TRANSITION);
-    }
+    /** 第 i 句提前多久开始换上来。 */
+    private int before(int i) { return i == 0 ? TRANSITION / 2 : half(i - 1); }
 
-    private float rise(int i, long ms) {
-        int t = transition(i);
-        return Curves.smooth((ms - lines.get(i).startMs() + t) / (float)t);
-    }
+    /** 开口以后还要多久才就位。 */
+    private int after(int i) { return i + 1 == lines.size() ? TRANSITION / 2 : half(i); }
+
+    /** 第 i 句和下一句挨得很近时缩短换句，不让前后两次动作叠在一起。 */
+    private int half(int i) { return (int)Math.clamp((lines.get(i + 1).startMs() - lines.get(i).startMs()) / 4, 1, TRANSITION / 2); }
+
+    private int transition(int i) { return before(i) + after(i); }
+
+    private float rise(int i, long ms) { return Curves.smooth((ms - lines.get(i).startMs() + before(i)) / (float)transition(i)); }
+
+    /** 新句快要就位时，字顶的光才跟着亮起来，不悬在还没升到的地方。 */
+    private float settled(int i, long ms) { return Curves.smooth((rise(i, ms) - 0.5f) / 0.5f); }
 
     /** 开始露出预告的时刻。前一句还在时跟着它一起出现，隔了长空白则只提前一小会儿。 */
     private long appear(int i) {
         Line line = lines.get(i);
-        if (!previews()) return line.startMs() - transition(i);
+        if (!previews()) return line.startMs() - before(i);
         if (!follows(i)) return line.startMs() - LEAD_IN;
         long before = lines.get(i - 1).startMs();
-        if (!waits(i)) return before - transition(i - 1);
-        return line.startMs() - transition(i) - Math.min(SWAP, (line.startMs() - before) * 2 / 5);
+        if (!waits(i)) return before - before(i - 1);
+        return line.startMs() - before(i) - Math.min(SWAP, (line.startMs() - before) * 2 / 5);
     }
 
     /** 第 i 句紧跟着前一句，中间没有长空白。 */
@@ -197,7 +201,7 @@ public final class SongTimeline {
         if (i < 0) return null;
         Line line = lines.get(i);
         float leave = i + 1 < lines.size() ? rise(i + 1, ms) : 0;
-        float alpha = voice(line, ms) * (1 - Scene.gone(leave));
+        float alpha = voice(line, ms) * (1 - Scene.gone(leave)) * settled(i, ms);
         return alpha <= 0 ? null : new Glow(line.text(), Math.min(reach(line, ms), line.text().length()), phase(line, ms), alpha * Math.min(1.5f, options.dust), tone(i));
     }
 
@@ -226,7 +230,7 @@ public final class SongTimeline {
         for (int i = current(ms), n = 0; i >= 0 && n < 2; i--, n++) {
             Line line = lines.get(i);
             float leave = i + 1 < lines.size() ? rise(i + 1, ms) : 0;
-            float stay = (1 - Scene.gone(leave)) * (1 - Curves.smooth((ms - line.endMs()) / (float)FADE));
+            float stay = (1 - Scene.gone(leave)) * (1 - Curves.smooth((ms - line.endMs()) / (float)FADE)) * settled(i, ms);
             if (stay <= 0) continue;
             String text = line.text();
             float phase = phase(line, ms);
@@ -285,7 +289,7 @@ public final class SongTimeline {
             }
             if (luck >= options.dust * chance) continue;
             float leave = i + 1 < lines.size() ? rise(i + 1, ms) : 0;
-            float stay = (1 - Scene.gone(leave)) * (1 - Curves.smooth((ms - line.endMs()) / (float)FADE));
+            float stay = (1 - Scene.gone(leave)) * (1 - Curves.smooth((ms - line.endMs()) / (float)FADE)) * settled(i, ms);
             if (stay > 0) out.add(new Mote(line.text(), at, phase(line, ms), age, held(line, born), seed, stay, false, tone(i)));
         }
         return out;
@@ -294,7 +298,7 @@ public final class SongTimeline {
     /** 没有逐字时间的一句，估计多久唱完。最迟在它让位给下一句之前。 */
     private static long span(Line line) {
         long whole = line.endMs() - line.startMs();
-        return Math.max(1, Math.min(Math.max(whole / 2, whole - TRANSITION), (long)(GUESS * (2 + Phrases.width(line.text())))));
+        return Math.max(1, Math.min(Math.max(whole / 2, whole - TRANSITION / 2), (long)(GUESS * (2 + Phrases.width(line.text())))));
     }
 
     /** 唱到第几个字。 */

@@ -82,6 +82,8 @@ public final class Config {
     public final Toggle starTint = toggle("stars.tint", true);
     public final Toggle calm = toggle("calm", false);
     public final Choice<Below> below = choice("below", Below.NEXT);
+    /** 译文的字号，与主句之比。 */
+    public final Range gloss = range("translation.size", 50, 40, 100);
     public final Toggle credits = toggle("credits", true);
     public final Toggle backing = toggle("backing", true);
     public final Toggle titleLyric = toggle("title.lyric", true);

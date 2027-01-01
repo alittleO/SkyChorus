@@ -30,6 +30,9 @@ import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.DimensionSpecialEffects.SkyType;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -38,6 +41,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.material.FogType;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage;
@@ -64,6 +68,9 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
     private final Matrix4f matrix = new Matrix4f();
     private SkyCompat compat;
     private SkyPainter painter;
+    private final Panes panes = new Panes();
+    private PanePainter panePainter;
+    private boolean paneless;
     private String fault;
 
     private RenderTarget frameTarget;
@@ -135,6 +142,10 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
     private void release() {
         if (painter != null) painter.close();
         painter = null;
+        if (panePainter != null) panePainter.close();
+        panePainter = null;
+        panes.clear();
+        paneless = false;
     }
 
     /** 跟随世界广播的方位和星空。都为空时回到自己的设置。 */
@@ -167,6 +178,7 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
         state.anchored = false;
         guide(null, null);
         shown = null;
+        panes.clear();
         inspection = null;
         route = null;
     }
@@ -304,7 +316,7 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
             RenderTarget clouds = mc.levelRenderer.getCloudsTarget();
             if (clouds == null) clouds = target;
             painter.draw(mesh, matrix, beforeClouds, null, new DepthSource(clouds.getDepthTextureId(), clouds.width, clouds.height,
-                    1, 1, 1, Told.say("depth.after")), daylight, dawn, target.getColorTextureId(), target.width, target.height);
+                    1, 1, 1, Told.say("depth.after")), 0, daylight, dawn, target.getColorTextureId(), target.width, target.height);
         } catch (RuntimeException e) {
             behindClouds = false;
             SkyChorus.LOG.error("[SkyChorus] 云上的字补画失败", e);
@@ -368,10 +380,31 @@ public final class SkyRenderer implements ResourceManagerReloadListener {
                 SkyLayout.plane(follow.yaw(), follow.elevation()), SkyLayout.plane(camera.getYRot(), -camera.getXRot()),
                 config.curve.part(), config.distance.get(), daylight, state.yaw(), size(), stars, count,
                 config.starTint.get() ? 0.45f : 0, palette, sung, System.nanoTime() / 1e9 % 3600, target.height, widest(),
-                Math.abs(event.getProjectionMatrix().m11()) * target.height / 2, config.sides.get()));
+                Math.abs(event.getProjectionMatrix().m11()) * target.height / 2, config.sides.get(), track == null ? SkyMesh.PREVIEW_SCALE : config.gloss.part()));
         matrix.set(event.getProjectionMatrix()).mul(event.getModelViewMatrix());
-        painter.draw(mesh, matrix, route.near(), route.far(), null, daylight, dawn, target.getColorTextureId(), target.width, target.height);
+        int through = route.near() == null ? 0 : throughPanes(level, camera.getPosition(), target);
+        painter.draw(mesh, matrix, route.near(), route.far(), null, through, daylight, dawn, target.getColorTextureId(), target.width, target.height);
         glyphs.trim();
+    }
+
+    /** 字在最后才叠上去时，玻璃早就画好了，要另外算出它挡掉多少。这一步出错时只是不挡，字照样画。 */
+    private int throughPanes(ClientLevel level, Vec3 eye, RenderTarget target) {
+        if (paneless || mesh.size() == 0) return 0;
+        Minecraft mc = Minecraft.getInstance();
+        try {
+            panes.look(level, eye, System.nanoTime());
+            panes.mesh.join(SectionPos.of(BlockPos.containing(eye)).asLong());
+            if (panes.mesh.size() == 0) return 0;
+            if (panePainter == null) panePainter = new PanePainter(source(mc, "pane.vert"), source(mc, "pane.frag"));
+            long from = panes.mesh.origin();
+            return panePainter.draw(panes.mesh, matrix, (float)(SectionPos.sectionToBlockCoord(SectionPos.x(from)) - eye.x),
+                    (float)(SectionPos.sectionToBlockCoord(SectionPos.y(from)) - eye.y), (float)(SectionPos.sectionToBlockCoord(SectionPos.z(from)) - eye.z),
+                    mc.getModelManager().getAtlas(TextureAtlas.LOCATION_BLOCKS).getId(), target.width, target.height);
+        } catch (RuntimeException e) {
+            paneless = true;
+            SkyChorus.LOG.warn("[SkyChorus] 算不出玻璃挡住多少，字会整个透过来。F3+T 可重试", e);
+            return 0;
+        }
     }
 
     private Palette palette(Track track, float timeOfDay) {

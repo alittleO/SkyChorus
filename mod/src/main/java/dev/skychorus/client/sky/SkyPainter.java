@@ -10,18 +10,18 @@ import org.lwjgl.BufferUtils;
 
 /** 只负责 OpenGL。不引用任何游戏类，离屏环境里也能用同一份代码画。 */
 final class SkyPainter implements AutoCloseable {
-    private static final int GLYPHS = 0, NEAR = 1, FAR = 2, CLOUDS = 3;
+    private static final int GLYPHS = 0, NEAR = 1, FAR = 2, CLOUDS = 3, PANES = 4;
     private static final String[] ATTRIBUTES = {"position", "offsetPx", "texCoord", "style", "color3", "veil", "heat"};
     private static final int[] SIZES = {3, 2, 2, 4, 3, 1, 2};
 
     private int program, vertexArray, vertexBuffer, target, blank, early;
-    private final int viewProjection, viewport, depthCount, emptyDepth, nearScale, farScale, daylight, dawn, overClouds;
+    private final int viewProjection, viewport, depthCount, emptyDepth, nearScale, farScale, daylight, dawn, overClouds, glazed;
     private FloatBuffer upload = BufferUtils.createFloatBuffer(4096);
 
     /** 编译失败时抛出带日志的异常，由调用方停用天空层。 */
     SkyPainter(String vertexSource, String fragmentSource) {
         try (var saved = new GlSnapshot()) {
-            program = link(vertexSource, fragmentSource);
+            program = link(vertexSource, fragmentSource, ATTRIBUTES);
             viewProjection = glGetUniformLocation(program, "viewProjection");
             viewport = glGetUniformLocation(program, "viewport");
             depthCount = glGetUniformLocation(program, "depthCount");
@@ -31,11 +31,13 @@ final class SkyPainter implements AutoCloseable {
             daylight = glGetUniformLocation(program, "daylight");
             dawn = glGetUniformLocation(program, "dawn");
             overClouds = glGetUniformLocation(program, "overClouds");
+            glazed = glGetUniformLocation(program, "glazed");
             glUseProgram(program);
             glUniform1i(glGetUniformLocation(program, "glyphs"), GLYPHS);
             glUniform1i(glGetUniformLocation(program, "nearDepth"), NEAR);
             glUniform1i(glGetUniformLocation(program, "farDepth"), FAR);
             glUniform1i(glGetUniformLocation(program, "cloudDepth"), CLOUDS);
+            glUniform1i(glGetUniformLocation(program, "panes"), PANES);
 
             vertexArray = glGenVertexArrays();
             vertexBuffer = glGenBuffers();
@@ -55,14 +57,14 @@ final class SkyPainter implements AutoCloseable {
         }
     }
 
-    private static int link(String vertexSource, String fragmentSource) {
+    static int link(String vertexSource, String fragmentSource, String... attributes) {
         int program = glCreateProgram();
         int vertex = compile(GL_VERTEX_SHADER, vertexSource), fragment = 0;
         try {
             fragment = compile(GL_FRAGMENT_SHADER, fragmentSource);
             glAttachShader(program, vertex);
             glAttachShader(program, fragment);
-            for (int i = 0; i < ATTRIBUTES.length; i++) glBindAttribLocation(program, i, ATTRIBUTES[i]);
+            for (int i = 0; i < attributes.length; i++) glBindAttribLocation(program, i, attributes[i]);
             glBindFragDataLocation(program, 0, "color");
             glLinkProgram(program);
             if (glGetProgrami(program, GL_LINK_STATUS) == GL_FALSE) {
@@ -106,10 +108,11 @@ final class SkyPainter implements AutoCloseable {
      * @param near  为 null 时不裁切
      * @param far   为 null 时只查近景
      * @param cloud 不为 null 时只补画被云盖住的地方。它是云画完以后的深度
+     * @param panes 天空前面的玻璃让多少光透过来的那张图，见 {@link PanePainter}。没有玻璃时为 0
      * @param light 天空有多亮，0 到 1
      * @param low   太阳贴着地平线、天空又亮又艳的程度，0 到 1
      */
-    void draw(SkyMesh mesh, Matrix4fc matrix, DepthSource near, DepthSource far, DepthSource cloud, float light, float low,
+    void draw(SkyMesh mesh, Matrix4fc matrix, DepthSource near, DepthSource far, DepthSource cloud, int panes, float light, float low,
             int colorTexture, int width, int height) {
         if (mesh.size() == 0) return;
         try (var saved = new GlSnapshot()) {
@@ -134,6 +137,7 @@ final class SkyPainter implements AutoCloseable {
             GlSnapshot.bind(NEAR, nearTexture);
             GlSnapshot.bind(FAR, far == null ? nearTexture : far.texture());
             GlSnapshot.bind(CLOUDS, cloud == null ? blank : cloud.texture());
+            GlSnapshot.bind(PANES, panes == 0 ? blank : panes);
 
             glUseProgram(program);
             glUniformMatrix4fv(viewProjection, false, matrix.get(new float[16]));
@@ -141,6 +145,7 @@ final class SkyPainter implements AutoCloseable {
             glUniform1f(daylight, light);
             glUniform1f(dawn, low);
             glUniform1i(overClouds, cloud == null ? 0 : 1);
+            glUniform1i(glazed, panes == 0 ? 0 : 1);
             glUniform1i(depthCount, near == null ? 0 : far == null ? 1 : 2);
             glUniform2f(emptyDepth, near == null ? 1 : near.clear(), far == null ? 1 : far.clear());
             glUniform2f(nearScale, near == null ? 1 : near.scaleX(), near == null ? 1 : near.scaleY());

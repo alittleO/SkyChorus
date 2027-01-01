@@ -14,6 +14,7 @@ import dev.skychorus.client.sky.SkyLayout;
 import dev.skychorus.common.content.SkyContent;
 import dev.skychorus.common.song.Song;
 import dev.skychorus.common.station.Broadcast;
+import dev.skychorus.common.timeline.SongTimeline.Below;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -192,6 +193,7 @@ final class WalkmanScreen extends DeviceScreen {
                 out.add(rows.of(c.height, "°").hint(tr("walkman.height.hint")));
                 out.add(rows.of(c.sides, "").hint(tr("walkman.sides.hint")));
                 out.add(rows.menu(this, c.below).hint(tr("walkman.below.hint")));
+                out.add(rows.of(c.gloss, "%").when(() -> c.below.get() == Below.TRANSLATION || c.below.get() == Below.SMART).hint(tr("walkman.gloss.hint")));
                 out.add(rows.of(c.backing).hint(tr("walkman.backing.hint")));
                 out.add(rows.menu(this, c.sparkle).when(() -> c.dust.get() > 0));
                 out.add(rows.menu(this, c.stars));

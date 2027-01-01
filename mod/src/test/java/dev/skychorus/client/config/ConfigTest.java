@@ -95,13 +95,16 @@ public class ConfigTest {
         assertEquals("上一版的默认也跟着换", 12, (int)c.wingCount.get());
         assertEquals("以前的开就是平常的多少", 100, (int)c.dust.get());
         assertEquals("默认显示下一句", Below.NEXT, c.below.get());
+        assertEquals("译文默认是主句的一半，和以前一样大", 50, (int)c.gloss.get());
         assertEquals("默认自然叠影", Spread.LAYERED, c.spread.get());
         c.wingCount.set(8);
         c.curve.parse("900");
         c.distance.parse("900");
         c.spread.parse("tight");
         c.below.set(Below.TRANSLATION);
+        c.gloss.parse("900");
         c = new Config(game);
+        assertEquals("译文最大和主句一样", 100, (int)c.gloss.get());
         assertEquals("新文件里写的 8 就是玩家要的 8", 8, (int)c.wingCount.get());
         assertEquals("最弯到 150", 150, (int)c.curve.get());
         assertEquals("最远 96 格", 96, (int)c.distance.get());

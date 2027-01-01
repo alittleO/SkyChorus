@@ -9,7 +9,7 @@ import org.lwjgl.opengl.GL;
  * 前后完全一致，因此原版、Sodium 与 Iris 各自的缓存都不需要通知。
  */
 final class GlSnapshot implements AutoCloseable {
-    static final int UNITS = 4;
+    static final int UNITS = 5;
     private static final int[] SWITCHES = {GL_BLEND, GL_DEPTH_TEST, GL_CULL_FACE, GL_SCISSOR_TEST};
 
     private final int program = glGetInteger(GL_CURRENT_PROGRAM);
@@ -23,6 +23,7 @@ final class GlSnapshot implements AutoCloseable {
     private final int[] viewport = new int[4], colorMask = new int[4];
     private final int srcRgb = glGetInteger(GL_BLEND_SRC_RGB), dstRgb = glGetInteger(GL_BLEND_DST_RGB);
     private final int srcAlpha = glGetInteger(GL_BLEND_SRC_ALPHA), dstAlpha = glGetInteger(GL_BLEND_DST_ALPHA);
+    private final int cullFace = glGetInteger(GL_CULL_FACE_MODE), frontFace = glGetInteger(GL_FRONT_FACE);
     private final int equationRgb = glGetInteger(GL_BLEND_EQUATION_RGB);
     private final int equationAlpha = glGetInteger(GL_BLEND_EQUATION_ALPHA);
 
@@ -58,6 +59,8 @@ final class GlSnapshot implements AutoCloseable {
             if (switches[i]) glEnable(SWITCHES[i]);
             else glDisable(SWITCHES[i]);
         }
+        glCullFace(cullFace);
+        glFrontFace(frontFace);
         glBlendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
         glBlendEquationSeparate(equationRgb, equationAlpha);
         glColorMask(colorMask[0] != 0, colorMask[1] != 0, colorMask[2] != 0, colorMask[3] != 0);

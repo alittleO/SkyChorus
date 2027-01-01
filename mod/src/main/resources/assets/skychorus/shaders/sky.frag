@@ -3,6 +3,8 @@ uniform sampler2D glyphs;
 uniform sampler2D nearDepth;
 uniform sampler2D farDepth;
 uniform sampler2D cloudDepth;
+// 天空前面的玻璃让多少光透过来
+uniform sampler2D panes;
 uniform int depthCount;
 uniform vec2 emptyDepth;
 uniform vec2 viewport;
@@ -14,6 +16,8 @@ uniform float daylight;
 uniform float dawn;
 // 不为 0 时只画被云盖住的地方
 uniform int overClouds;
+// 不为 0 时前面有玻璃
+uniform int glazed;
 in vec2 uv;
 // 类别、不透明度、暖色、高光到达的横坐标或虚化半径。星尘的后两项是面片与芯子之比、星芒的强弱（微芒尾巴上的碎点另加 2），微芒的是有多高、亮光跑到几成高
 flat in vec4 info;
@@ -35,6 +39,16 @@ float skyAt(vec2 screen) {
     if (depthCount > 0 && !emptyAt(nearDepth, screen * nearScale, emptyDepth.x)) return 0.0;
     if (depthCount > 1 && !emptyAt(farDepth, screen * farScale, emptyDepth.y)) return 0.0;
     return 1.0;
+}
+
+// 隔着玻璃还剩几成。光影的时间抗锯齿让窗框的边是软的，这里也跟着柔一个像素。
+float throughPanes() {
+    ivec2 at = ivec2(gl_FragCoord.xy), last = textureSize(panes, 0) - 1;
+    float sum = 0.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        sum += texelFetch(panes, clamp(at + ivec2(x, y), ivec2(0), last), 0).r * float((2 - abs(x)) * (2 - abs(y)));
+    }
+    return sum / 16.0;
 }
 
 // 一个屏幕像素盖住字形图里多少个像素。
@@ -91,6 +105,7 @@ void main() {
         open = clamp((around / 20.0 - 0.5) * 2.0, 0.0, 1.0);
     }
 
+    if (glazed != 0) open *= throughPanes();
     open *= smoothstep(0.0, 1.0, shown);
 
     // 星点、文字、软晕、微芒、星尘和微光共用上面的裁切。输出预乘透明度，保留背景。

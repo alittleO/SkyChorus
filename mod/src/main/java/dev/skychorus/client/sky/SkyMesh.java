@@ -43,9 +43,11 @@ final class SkyMesh {
     static final float BASE = 0.044f, PREVIEW_TOP = BASE - GLYPH / 2 - PREVIEW_GAP;
     private static final float PIXEL = GLYPH / TextBlock.FONT;
     /** 每条字带上下各裁掉一点，缩小显示时不会采到邻行。 */
-    private static final int TRIM = 14;
+    static final int TRIM = 14;
     /** 有字时星点让出的区域，按最长的一行、两行主句加两行预告算。范围固定，换句时星星不会忽隐忽现。 */
     private static final float CLEAR_X = 0.07f, CLEAR_BOTTOM = -0.23f, CLEAR_TOP = 0.28f;
+    /** 放大的译文最低停在平坦的地平线以上多高。长行的两端还会再垂下一点。 */
+    private static final float ABOVE_GROUND = 0.03f;
     /** 回响词最虚时的半径，单位为字形图里的像素。约字宽的二十分之一，只带一点景深，笔画始终认得出。 */
     private static final float SOFTEST = 7;
     /** 每个字往两旁多取这么多字宽，伸到邻字上方的笔画才不会被切掉。 */
@@ -81,13 +83,14 @@ final class SkyMesh {
      * @param widest     一行最多排多少个字宽
      * @param focal      远幕上一个单位在画面正中占多少像素，由画面高度和视野决定
      * @param sides      绕着人一共挂几份歌词。主句每一份相同，回响词各有各的
+     * @param gloss      译文的字号，与主句之比。下一句的预告不跟着变
      */
     record View(boolean words, Plane plane, Plane eye, float curve, float radius, float daylight, float yaw, float size, float starLevel, int starCount, float starTint,
-            Palette palette, Palette sung, double seconds, int height, int widest, float focal, int sides) {
-        /** 整片天空用同一个色盘。 */
+            Palette palette, Palette sung, double seconds, int height, int widest, float focal, int sides, float gloss) {
+        /** 整片天空用同一个色盘，译文是平常大小。 */
         View(boolean words, Plane plane, Plane eye, float curve, float radius, float daylight, float yaw, float size, float starLevel, int starCount, float starTint,
                 Palette palette, double seconds, int height, int widest, float focal, int sides) {
-            this(words, plane, eye, curve, radius, daylight, yaw, size, starLevel, starCount, starTint, palette, palette, seconds, height, widest, focal, sides);
+            this(words, plane, eye, curve, radius, daylight, yaw, size, starLevel, starCount, starTint, palette, palette, seconds, height, widest, focal, sides, PREVIEW_SCALE);
         }
     }
 
@@ -185,7 +188,9 @@ final class SkyMesh {
     private static float room(View view, float[] spot) {
         if (spot == null) return 1;
         float x = Math.abs(spot[0]) - (view.widest * GLYPH / 2 + CLEAR_X) * view.size;
-        float y = Math.max(CLEAR_BOTTOM * view.size - spot[1], spot[1] - CLEAR_TOP * view.size);
+        // 译文调大后往下占得更多，两行也让得开。
+        float low = Math.min(CLEAR_BOTTOM, PREVIEW_TOP - GLYPH * (1 + PREVIEW_PITCH) * view.gloss - 0.03f);
+        float y = Math.max(low * view.size - spot[1], spot[1] - CLEAR_TOP * view.size);
         return Math.clamp(Math.max(x, y) / 0.05f, 0, 1);
     }
 
@@ -327,16 +332,26 @@ final class SkyMesh {
         if (size > first) batches.add(new Batch(texture, first / STRIDE, (size - first) / STRIDE));
     }
 
+    /**
+     * 译文画多大。上沿不动，只往下长。锚点低、又折成两行时放大得少一些，不沉到平坦的地平线以下，但不会比平常小。
+     *
+     * @param tall 这段译文和主句一样大时有多高
+     */
+    private static float gloss(View view, float tall) {
+        float up = view.plane.forward().y(), horizon = up / (float)Math.sqrt(1 - up * up) / view.size;
+        return Math.min(view.gloss, Math.max(PREVIEW_SCALE, (horizon + PREVIEW_TOP - ABOVE_GROUND) / tall));
+    }
+
     private void text(View view, Cue cue, Glyphs g) {
         TextBlock block = g.block();
-        float rise = cue.rise(), scale = PREVIEW_SCALE + (1 - PREVIEW_SCALE) * rise;
+        // 第一行到最后一行的中心相隔 span。预告上沿对齐，主句最后一行对齐。
+        float glyph = GLYPH * block.size(), more = (block.rows() - 1) * glyph, tall = glyph + more * PREVIEW_PITCH;
+        float rise = cue.rise(), least = cue.sung() < 0 ? gloss(view, tall) : PREVIEW_SCALE, scale = least + (1 - least) * rise;
         // 正午天色亮，小字要更实一些才读得到。
         float dark = cue.sung() < 0 ? PREVIEW_ALPHA : NEXT_ALPHA, bright = cue.sung() < 0 ? PREVIEW_DAYLIGHT : NEXT_DAYLIGHT, small = dark + (bright - dark) * view.daylight;
         float alpha = cue.alpha() * (small + (1 - small) * rise) * (1 - cue.leave()) * g.fade();
         if (alpha < 0.004f) return;
-        // 第一行到最后一行的中心相隔 span。预告上沿对齐，主句最后一行对齐。
-        float glyph = GLYPH * block.size(), more = (block.rows() - 1) * glyph;
-        float slot = PREVIEW_TOP - (glyph + more * PREVIEW_PITCH) * PREVIEW_SCALE / 2, home = BASE + more * ROW_PITCH / 2;
+        float slot = PREVIEW_TOP - tall * least / 2, home = BASE + more * ROW_PITCH / 2;
         // 小字升上去变成主句时，两行之间慢慢拉开。
         float pitch = glyph * (PREVIEW_PITCH + (ROW_PITCH - PREVIEW_PITCH) * rise), span = (block.rows() - 1) * pitch;
         float center = slot + (home - slot) * rise + LIFT * cue.leave();
