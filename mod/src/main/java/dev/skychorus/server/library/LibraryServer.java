@@ -11,6 +11,7 @@ import dev.skychorus.common.protocol.Courier;
 import dev.skychorus.common.protocol.Fetcher;
 import dev.skychorus.common.protocol.Line;
 import dev.skychorus.common.protocol.Payloads;
+import dev.skychorus.common.protocol.Payloads.Limits;
 import dev.skychorus.common.protocol.StationNet;
 import dev.skychorus.common.protocol.Transfer;
 import dev.skychorus.common.song.Song;
@@ -28,6 +29,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -152,6 +154,12 @@ public final class LibraryServer {
 
     /** 能任命台长的人。 */
     public static boolean owns(ServerPlayer player) { return player.server.isSingleplayerOwner(player.getGameProfile()) || player.hasPermissions(OPERATOR); }
+
+    /** 投稿的上限。曲库没有打开时为空。 */
+    public static Optional<Limits> limits() {
+        LibraryServer s = running;
+        return s == null ? Optional.empty() : Optional.of(s.config.quota().limits());
+    }
 
     public static boolean contributes(ServerPlayer player) {
         LibraryServer s = running;
@@ -284,6 +292,7 @@ public final class LibraryServer {
                 Held held = submissions.get(w.submission());
                 yield manages(player) || held != null && held.owner().equals(player.getUUID());
             }
+            case LibraryAction.Limit l -> owns(player);
             default -> manages(player);
         };
         if (!allowed) {
@@ -303,6 +312,7 @@ public final class LibraryServer {
             case LibraryAction.Reject r -> reject(r.submission(), r.reason(), say);
             case LibraryAction.Publish p -> publish(p.file(), say);
             case LibraryAction.Retire r -> retire(r.track(), say);
+            case LibraryAction.Limit l -> limit(l.songMiB(), say);
         }
     }
 
@@ -466,6 +476,15 @@ public final class LibraryServer {
             refresh();
             say.accept(done);
         }, reason -> say.accept(failed(reason)));
+    }
+
+    /** 改单曲上限，马上让每个人知道新的数字。已经收下的稿子不受影响。 */
+    private void limit(int songMiB, Consumer<Component> say) {
+        int mib = Math.clamp(songMiB, Limits.MIN_SONG, Limits.MAX_SONG);
+        configure(s -> s.limit(mib), text -> {
+            StationServer.checkRights(server);
+            say.accept(text);
+        }, note("limit", mib));
     }
 
     /** 改歌单。 */

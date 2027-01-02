@@ -10,6 +10,7 @@ import dev.skychorus.common.station.Broadcast;
 import dev.skychorus.common.station.SpeakerBook;
 import io.netty.buffer.ByteBuf;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -42,6 +43,8 @@ public final class Payloads {
 
     /** 投稿的上限。 */
     public record Limits(int songMiB, int minutes, int textKiB) {
+        /** 单曲上限能设成多少 MiB。 */
+        public static final int MIN_SONG = 1, MAX_SONG = 512;
         static final Codec<Limits> CODEC = RecordCodecBuilder.create(i -> i.group(
                 Codec.INT.fieldOf("song").forGetter(Limits::songMiB), Codec.INT.fieldOf("minutes").forGetter(Limits::minutes),
                 Codec.INT.fieldOf("text").forGetter(Limits::textKiB)).apply(i, Limits::new));
@@ -52,14 +55,18 @@ public final class Payloads {
      *
      * @param control 收到的人能不能操作世界广播和审核曲目
      * @param submit  收到的人能不能投稿
+     * @param admin   收到的人是不是管理员，能改投稿的上限
+     * @param limits  投稿的上限。0.7.2 和更早的服务端不在这里说，没有这一项
      */
-    public record State(SpeakerBook.Snapshot book, List<Broadcast> air, boolean control, boolean submit) implements CustomPacketPayload {
+    public record State(SpeakerBook.Snapshot book, List<Broadcast> air, boolean control, boolean submit, boolean admin, Optional<Limits> limits) implements CustomPacketPayload {
         public static final Type<State> TYPE = name("station");
         public static final StreamCodec<ByteBuf, State> CODEC = ByteBufCodecs.fromCodec(RecordCodecBuilder.create(i -> i.group(
                 SpeakerBook.Snapshot.CODEC.fieldOf("book").forGetter(State::book),
                 Broadcast.CODEC.listOf().fieldOf("air").forGetter(State::air),
                 Codec.BOOL.fieldOf("control").forGetter(State::control),
-                Codec.BOOL.fieldOf("submit").forGetter(State::submit)).apply(i, State::new)));
+                Codec.BOOL.fieldOf("submit").forGetter(State::submit),
+                Codec.BOOL.optionalFieldOf("admin", false).forGetter(State::admin),
+                Limits.CODEC.optionalFieldOf("limits").forGetter(State::limits)).apply(i, State::new)));
 
         @Override
         public Type<State> type() { return TYPE; }

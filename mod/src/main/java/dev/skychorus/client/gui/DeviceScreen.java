@@ -3,9 +3,11 @@ package dev.skychorus.client.gui;
 import static dev.skychorus.client.gui.Ui.FIELD_H;
 import static dev.skychorus.client.gui.Ui.GAP;
 import static dev.skychorus.client.gui.Ui.PAD;
+import static dev.skychorus.client.gui.Ui.TIGHT;
 
 import dev.skychorus.client.gui.Shapes.Icon;
 import dev.skychorus.client.play.Say;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -104,9 +106,14 @@ abstract class DeviceScreen extends Screen {
     /** 并排的几页，下面一条细线，选中的那页底下亮着。 */
     <T> void tabs(int x, int y, int w, List<T> options, Function<T, Component> name, Predicate<T> lit, Consumer<T> pick) {
         only((g, mx, my, p) -> Ui.rule(g, x, y + FIELD_H - 2, w));
-        for (int i = 0; i < options.size(); i++) {
+        // 平分放得下就平分，有一页的名字太长时按字的长短分，英文的才写得全。
+        int n = options.size(), all = 0;
+        int[] text = new int[n];
+        for (int i = 0; i < n; i++) all += text[i] = font.width(name.apply(options.get(i)));
+        boolean even = Arrays.stream(text).max().orElse(0) + 2 * TIGHT <= w / n;
+        for (int i = 0, before = 0; i < n; before += text[i++]) {
             T option = options.get(i);
-            int from = x + w * i / options.size(), to = x + w * (i + 1) / options.size();
+            int from = x + (even ? w * i / n : before + (w - all) * i / n), to = x + (even ? w * (i + 1) / n : before + text[i] + (w - all) * (i + 1) / n);
             button(from, y, to - from, name.apply(option), () -> pick.accept(option)).tab(() -> lit.test(option));
         }
     }

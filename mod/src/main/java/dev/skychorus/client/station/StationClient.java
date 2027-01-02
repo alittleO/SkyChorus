@@ -53,7 +53,10 @@ public final class StationClient {
     /** 在网络线程上调用。 */
     public void pong(Clock.Pong pong, long received) { sync.add(pong.sent(), received, pong.station()); }
 
-    public void accept(Payloads.State next) { state = next; }
+    public void accept(Payloads.State next) {
+        state = next;
+        next.limits().ifPresent(l -> limits = l);
+    }
 
     public void leave() {
         uploadReceipts = false;
@@ -66,6 +69,10 @@ public final class StationClient {
     public boolean ready() { return state != null; }
     public boolean control() { return state != null && state.control(); }
     public boolean submits() { return state != null && state.submit(); }
+    /** 是不是管理员，能改投稿的上限。 */
+    public boolean admin() { return state != null && state.admin(); }
+    /** 服务端会不会改投稿的上限。0.7.2 和更早的不会。 */
+    public boolean adjustable() { return state != null && state.limits().isPresent(); }
     public boolean uploadReceipts() { return uploadReceipts; }
     public Snapshot book() { return state == null ? Snapshot.EMPTY : state.book(); }
     /** 投稿的上限，还没连上时为 null。 */

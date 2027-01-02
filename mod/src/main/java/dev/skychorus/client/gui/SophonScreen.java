@@ -6,6 +6,8 @@ import static dev.skychorus.client.gui.Ui.PAD;
 import static dev.skychorus.client.gui.Ui.TIGHT;
 
 import dev.skychorus.common.content.SkyContent;
+import dev.skychorus.common.library.LibraryAction;
+import dev.skychorus.common.protocol.Payloads.Limits;
 import dev.skychorus.common.station.Action;
 import dev.skychorus.common.station.Aim;
 import dev.skychorus.common.station.Broadcast;
@@ -15,6 +17,7 @@ import dev.skychorus.common.station.SpeakerBook.Snapshot;
 import dev.skychorus.common.station.Target;
 import dev.skychorus.common.station.Tuning;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -27,10 +30,10 @@ import net.minecraft.network.chat.Component;
 
 /**
  * 智子。列出世界上每一只登记过的音响，不管多远、区块有没有加载、在哪个维度。
- * 左边选分组，中间选音响，右边开播、调音和改名。
+ * 左边选分组，中间选音响，右边开播、调音、改名，以及定投稿的上限。
  */
 final class SophonScreen extends DeviceScreen {
-    private enum Tab { AIR, TUNE, SPEAKER }
+    private enum Tab { AIR, TUNE, SPEAKER, RULES }
     /** 只用来筛选没有编组的音响，不能对它开播。 */
     private static final String LOOSE = "\0";
     private static final int ENTER = 257, KEYPAD_ENTER = 335;
@@ -47,6 +50,8 @@ final class SophonScreen extends DeviceScreen {
     private ListPane<Speaker> speakers;
     private EditBox groupBox, nameBox;
     private Snapshot shown;
+    /** 「投稿」页是照着什么画的。权限或上限变了就重画。 */
+    private Object ruled;
 
     SophonScreen(Studio studio) {
         super(tr("sophon"), studio, SkyContent.SOPHON.get().getDefaultInstance(), 528, 280);
@@ -118,6 +123,7 @@ final class SophonScreen extends DeviceScreen {
                 button(last + third - 48, y + step, 48, tr("sophon.rename"), this::nameIt).when(() -> picked.size() == 1);
                 place(new RowPane(last, y + 2 * step, third, tall - 2 * step, chosen()));
             }
+            case RULES -> place(new RowPane(last, y + step, third, tall - step, rules(third)));
         }
         AirBar.build(this, () -> Target.channelOf(group), this::airing, () -> group.equals(LOOSE) ? tr("sophon.loose.air") : tr("sophon.idle", title(group)), this::ready, this::air);
         if (!studio.station().ready()) note(tr("station.absent").getString(), Ui.WARN);
@@ -254,6 +260,25 @@ final class SophonScreen extends DeviceScreen {
                 Row.button(() -> tr("sophon.aim.own"), () -> tune(t -> t.aim(Aim.OWN))).when(() -> on.getAsBoolean() && book().tuning(group).aim().fixed()));
     }
 
+    // ---- 投稿的上限
+
+    /** 台长看得到，只有管理员改得动。 */
+    private List<Row> rules(int wide) {
+        var station = studio.station();
+        ruled = rulers();
+        Limits now = station.limits();
+        List<Row> out = new ArrayList<>();
+        Row.words(out, tr("sophon.limit.about"), Ui.SOFT, wide);
+        out.add(Row.slider(tr("sophon.limit"), Limits.MIN_SONG, Limits.MAX_SONG, () -> station.limits() == null ? Limits.MIN_SONG : station.limits().songMiB(), null,
+                v -> station.ask(new LibraryAction.Limit(v)), v -> v + "").when(() -> station.admin() && station.adjustable()).hint(tr("sophon.limit.hint")));
+        if (now != null) Row.words(out, tr("sophon.limit.rest", now.minutes(), now.textKiB()), Ui.FAINT, wide);
+        if (station.ready() && !station.adjustable()) Row.words(out, tr("sophon.limit.old"), Ui.WARN, wide);
+        else if (station.ready() && !station.admin()) Row.words(out, tr("sophon.limit.admin"), Ui.WARN, wide);
+        return out;
+    }
+
+    private Object rulers() { return Arrays.asList(studio.station().limits(), studio.station().admin(), studio.station().adjustable()); }
+
     private Component aiming() {
         Aim aim = book().tuning(group).aim();
         return aim.fixed() ? tr("sophon.aim", WalkmanScreen.compass(aim.yaw()), Math.round(aim.elevation())) : tr("sophon.aim.each");
@@ -297,6 +322,8 @@ final class SophonScreen extends DeviceScreen {
     @Override
     public void tick() {
         shelf.tick();
+        // 只改了权限或上限时，音响的总表还是原来那一份。
+        if (tab == Tab.RULES && !rulers().equals(ruled)) rebuildWidgets();
         if (shown == book()) return;
         // 分组可能刚被别处解散。右边的分组选项也要跟着新的来。
         boolean regroup = shown == null || !shown.groups().stream().map(SpeakerBook.Group::name).toList().equals(book().groups().stream().map(SpeakerBook.Group::name).toList());

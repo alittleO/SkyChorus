@@ -20,7 +20,7 @@ import java.util.UUID;
 import net.minecraft.core.UUIDUtil;
 
 /**
- * 服主的设置，存在 server/config.json。名单用命令改，其余手改后重启生效。
+ * 服主的设置，存在 server/config.json。名单用命令改，单曲上限在智子里改，其余手改后重启生效。
  *
  * @param id       这台服务器的编号，客户端据此把缓存分开放
  * @param mirror   另外放歌的静态网址。客户端先从那里取录音，核对摘要，取不到再走游戏连接。空着表示不用
@@ -38,13 +38,14 @@ public record ServerConfig(String id, Quota quota, Speed speed, String mirror, b
 
     /** 投稿的上限。each 和 total 是还没审核完的稿子，前者按份数，后者按 MiB。 */
     public record Quota(int songMiB, int minutes, int textKiB, int coverMiB, int each, int totalMiB) {
-        static final Quota DEFAULT = new Quota(25, 10, 256, 4, 5, 512);
+        static final Quota DEFAULT = new Quota(512, 10, 256, 4, 5, 2048);
         static final Codec<Quota> CODEC = RecordCodecBuilder.create(i -> i.group(
-                Bounds.range("song_mib", 25, 1, 512).forGetter(Quota::songMiB), Bounds.range("minutes", 10, 1, 360).forGetter(Quota::minutes),
+                Bounds.range("song_mib", 512, Limits.MIN_SONG, Limits.MAX_SONG).forGetter(Quota::songMiB), Bounds.range("minutes", 10, 1, 360).forGetter(Quota::minutes),
                 Bounds.range("text_kib", 256, 1, 4096).forGetter(Quota::textKiB), Bounds.range("cover_mib", 4, 0, 32).forGetter(Quota::coverMiB),
-                Bounds.range("each", 5, 1, 100).forGetter(Quota::each), Bounds.range("total_mib", 512, 1, 1 << 20).forGetter(Quota::totalMiB)).apply(i, Quota::new));
+                Bounds.range("each", 5, 1, 100).forGetter(Quota::each), Bounds.range("total_mib", 2048, 1, 1 << 20).forGetter(Quota::totalMiB)).apply(i, Quota::new));
 
         Limits limits() { return new Limits(songMiB, minutes, textKiB); }
+        Quota song(int mib) { return new Quota(Math.clamp(mib, Limits.MIN_SONG, Limits.MAX_SONG), minutes, textKiB, coverMiB, each, totalMiB); }
     }
 
     /** 向玩家传歌时每秒最多多少 KiB。 */
@@ -107,6 +108,8 @@ public record ServerConfig(String id, Quota quota, Speed speed, String mirror, b
 
     public ServerConfig manager(UUID who, String name) { return new ServerConfig(id, quota, speed, mirror, open, changed(managers, who, name), contributors, sources); }
     public ServerConfig contributor(UUID who, String name) { return new ServerConfig(id, quota, speed, mirror, open, managers, changed(contributors, who, name), sources); }
+    /** 一首录音最多多少 MiB。 */
+    public ServerConfig limit(int songMiB) { return new ServerConfig(id, quota.song(songMiB), speed, mirror, open, managers, contributors, sources); }
     public ServerConfig open(boolean on) { return new ServerConfig(id, quota, speed, mirror, on, managers, contributors, sources); }
 
     /** 允许或不再允许一个在线来源。 */

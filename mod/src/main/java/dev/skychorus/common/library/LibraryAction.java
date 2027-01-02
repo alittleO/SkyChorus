@@ -28,6 +28,8 @@ public sealed interface LibraryAction {
     /** 把 server/inbox 里的一首发布到公共曲库。 */
     record Publish(String file) implements LibraryAction {}
     record Retire(String track) implements LibraryAction {}
+    /** 改投稿的单曲上限，只有管理员可以。0.7.2 和更早的服务端不认识它，先看清对面会不会再发。 */
+    record Limit(int songMiB) implements LibraryAction {}
 
     Codec<LibraryAction> CODEC = Codecs.ALL;
 
@@ -57,6 +59,7 @@ public sealed interface LibraryAction {
                     Codec.STRING.optionalFieldOf("reason", "").forGetter(Reject::reason)).apply(i, Reject::new)));
             add("publish", Publish.class, one("file", Publish::file, Publish::new));
             add("retire", Retire.class, one("track", Retire::track, Retire::new));
+            add("limit", Limit.class, RecordCodecBuilder.mapCodec(i -> i.group(Codec.INT.fieldOf("song_mib").forGetter(Limit::songMiB)).apply(i, Limit::new)));
         }
 
         private static final Codec<LibraryAction> ALL = Codec.STRING.<String>comapFlatMap(

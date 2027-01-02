@@ -157,6 +157,16 @@ public class SubmissionsTest {
     }
 
     @Test
+    public void oneSongAlwaysFitsWithinItsOwnLimit() throws IOException {
+        // 单曲 2 MiB，合计却只有 1 MiB：先来的一首照收，后面的等它审完。
+        Quota tight = new Quota(2, 60, 16, 1, 2, 1);
+        papers.open(ME, "阿晴", song(140, 1, Fixtures.WORDS), tight);
+        refused("稿子太多", () -> papers.open(OTHER, "小林", song(5, 2, null), tight));
+        Quota normal = Quota.DEFAULT;
+        assertTrue("默认的合计装得下顶格的一首连同歌词和封面", normal.totalMiB() > normal.songMiB() + normal.coverMiB() + 1);
+    }
+
+    @Test
     public void whatArrivesIsCheckedAgain() throws IOException {
         // 自称五秒的 WAV，实际是别的东西，或者长得多。
         byte[] fake = "其实是文字".getBytes(StandardCharsets.UTF_8), late = Fixtures.wav(90, 4);

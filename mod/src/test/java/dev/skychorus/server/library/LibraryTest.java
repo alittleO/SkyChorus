@@ -180,7 +180,24 @@ public class LibraryTest {
         assertEquals(512, ServerConfig.load(folder).quota().songMiB());
         assertEquals(1, ServerConfig.load(folder).quota().minutes());
         Files.writeString(folder.config(), "手改坏了");
-        assertEquals(25, ServerConfig.load(folder).quota().songMiB());
+        assertEquals("默认 512 MiB", 512, ServerConfig.load(folder).quota().songMiB());
         assertEquals("读不懂时不去覆盖", "手改坏了", Files.readString(folder.config()));
+    }
+
+    @Test
+    public void theSongLimitCanBeChanged() throws IOException {
+        // 文件里只有和默认不同的数。没写的跟着新默认走，写了的是服主自己的设置，不去动它。
+        Files.createDirectories(folder.config().getParent());
+        Files.writeString(folder.config(), "{\"quota\": {\"song_mib\": 25, \"minutes\": 7, \"total_mib\": 300}, \"open_submissions\": true}");
+        var old = ServerConfig.load(folder);
+        assertEquals(25, old.quota().songMiB());
+        old.limit(200).save(folder);
+        var next = ServerConfig.load(folder);
+        assertEquals("只改这一项", new ServerConfig.Quota(200, 7, 256, 4, 5, 300), next.quota());
+        assertEquals(old.id(), next.id());
+        assertTrue(next.open());
+        assertEquals("太大收到 512", 512, next.limit(99_999).quota().songMiB());
+        assertEquals("太小收到 1", 1, next.limit(-5).quota().songMiB());
+        assertEquals(200, next.quota().limits().songMiB());
     }
 }

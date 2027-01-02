@@ -3,6 +3,7 @@ package dev.skychorus.server.station;
 import dev.skychorus.SkyChorus;
 import dev.skychorus.common.content.SkyContent;
 import dev.skychorus.common.protocol.Payloads;
+import dev.skychorus.common.protocol.Payloads.Limits;
 import dev.skychorus.common.protocol.StationClock;
 import dev.skychorus.common.protocol.StationNet;
 import dev.skychorus.common.station.Action;
@@ -21,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
@@ -43,9 +45,9 @@ public final class StationServer {
     /** 每隔多少刻看一次大家的权限有没有变。 */
     private static final int RIGHTS_EVERY = 20;
 
-    /** 一个玩家能做什么。 */
-    private record Rights(boolean control, boolean submit) {
-        static Rights of(ServerPlayer player) { return new Rights(LibraryServer.manages(player), LibraryServer.contributes(player)); }
+    /** 一个玩家能做什么，投稿的上限是多少。 */
+    private record Rights(boolean control, boolean submit, boolean admin, Optional<Limits> limits) {
+        static Rights of(ServerPlayer player) { return new Rights(LibraryServer.manages(player), LibraryServer.contributes(player), LibraryServer.owns(player), LibraryServer.limits()); }
     }
 
     /** 按歌单连着放的广播。有人换歌或停下，就不再继续。 */
@@ -116,7 +118,8 @@ public final class StationServer {
         LibraryServer.tick();
     }
 
-    private static void checkRights(MinecraftServer server) {
+    /** 谁的权限或上限变了，就把新的告诉谁。 */
+    public static void checkRights(MinecraftServer server) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             Rights next = Rights.of(player);
             if (next.equals(rights.put(player.getUUID(), next))) continue;
@@ -129,7 +132,7 @@ public final class StationServer {
     private static Payloads.State state(ServerPlayer player) {
         WorldStation station = WorldStation.of(player.server);
         Rights r = Rights.of(player);
-        return new Payloads.State(station.desk.book.snapshot(), station.desk.air.all(), r.control, r.submit);
+        return new Payloads.State(station.desk.book.snapshot(), station.desk.air.all(), r.control, r.submit, r.admin, r.limits);
     }
 
     // ---- 动作

@@ -113,7 +113,8 @@ public final class Submissions {
         do id = UUID.randomUUID().toString().substring(0, 8);
         while (all.containsKey(id));
         var held = new Held(owner, new Paper(id, by, Stage.UPLOADING, new SongRef(song.hash(), song.file(), title, song.durationMs(), song.size(), "", 0, song.sheet()), artist, wordsOnly, "", source));
-        if (waiting.stream().mapToLong(Held::bytes).sum() + held.bytes() > (long)quota.totalMiB() << 20) throw Told.io("entry.full");
+        // 前面没有别的稿子时只看单曲上限。总量设得比单曲还小，也不该一首都收不下。
+        if (!waiting.isEmpty() && waiting.stream().mapToLong(Held::bytes).sum() + held.bytes() > (long)quota.totalMiB() << 20) throw Told.io("entry.full");
         put(held);
         return held;
     }
