@@ -17,6 +17,7 @@ import dev.skychorus.client.online.OnlineSong;
 import dev.skychorus.client.online.OnlineSource.Page;
 import dev.skychorus.client.play.Stage;
 import dev.skychorus.common.Told;
+import dev.skychorus.common.compat.NetMusic;
 import dev.skychorus.common.online.OnlineLink.Site;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -62,7 +63,11 @@ public final class OnlineCommands {
                         .then(Commands.literal("off").executes(c -> follow(c, false)))
                         .then(Commands.literal("offset").then(Commands.argument("ms", IntegerArgumentType.integer(-10_000, 10_000)).executes(this::offset)))
                         .then(Commands.literal("at").then(Commands.argument("seconds", DoubleArgumentType.doubleArg(0, 86_400)).executes(this::align))))
-                .then(Commands.literal("disc").requires(s -> NetMusicDiscs.present()).executes(this::discs)
+                .then(Commands.literal("disc").requires(s -> NetMusic.present()).executes(this::discs)
+                        .then(Commands.literal("burn").executes(c -> {
+                            stage.burn(say(c));
+                            return 1;
+                        }))
                         .then(Commands.argument("number", IntegerArgumentType.integer(1, 1000)).executes(c -> disc(c, false))
                                 .then(Commands.literal("confirm").executes(c -> disc(c, true))))));
     }

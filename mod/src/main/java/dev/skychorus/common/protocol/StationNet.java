@@ -1,5 +1,6 @@
 package dev.skychorus.common.protocol;
 
+import dev.skychorus.server.disc.DiscBurner;
 import dev.skychorus.server.library.LibraryServer;
 import dev.skychorus.server.station.StationServer;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -42,7 +43,8 @@ public final class StationNet {
                 .playToClient(Payloads.Purge.TYPE, Payloads.Purge.CODEC, (p, c) -> client.purge(p))
                 .playToClient(Payloads.Note.TYPE, Payloads.Note.CODEC, (p, c) -> client.note(p))
                 .playToServer(Payloads.Act.TYPE, Payloads.Act.CODEC, (p, c) -> { if (c.player() instanceof ServerPlayer player) StationServer.act(player, p.action()); })
-                .playToServer(Payloads.Ask.TYPE, Payloads.Ask.CODEC, (p, c) -> { if (c.player() instanceof ServerPlayer player) LibraryServer.ask(player, p.action()); });
+                .playToServer(Payloads.Ask.TYPE, Payloads.Ask.CODEC, (p, c) -> { if (c.player() instanceof ServerPlayer player) LibraryServer.ask(player, p.action()); })
+                .playToServer(Payloads.Burn.TYPE, Payloads.Burn.CODEC, (p, c) -> { if (c.player() instanceof ServerPlayer player) DiscBurner.burn(player, p); });
         event.registrar(VERSION).optional().executesOn(HandlerThread.NETWORK)
                 .playToClient(Payloads.Upload.TYPE, Payloads.Upload.CODEC, (p, c) -> client.upload(p))
                 .playToServer(Clock.Ping.TYPE, Clock.Ping.CODEC, (p, c) -> c.reply(new Clock.Pong(p.sent(), StationServer.clock().at(System.nanoTime()))))

@@ -4,35 +4,33 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
-import com.mojang.serialization.JsonOps;
 import dev.skychorus.client.online.OnlineSong;
 import dev.skychorus.client.online.OnlineSong.Bar;
+import dev.skychorus.client.online.OnlineCache;
 import dev.skychorus.common.Told;
+import dev.skychorus.common.compat.NetMusic;
 import dev.skychorus.common.online.OnlineLink;
 import dev.skychorus.common.online.OnlineLink.Kind;
 import dev.skychorus.common.online.OnlineLink.Site;
 import dev.skychorus.common.online.Sources;
+import dev.skychorus.common.protocol.Payloads.Burn;
+import dev.skychorus.common.song.Sha256;
+import dev.skychorus.common.song.Song;
+import dev.skychorus.common.song.Tags;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import net.minecraft.core.component.DataComponentType;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.fml.ModList;
 
-/**
- * 读 NetMusic（网络音乐机）的唱片和歌单。不引用它的任何类：唱片上的信息按名字从注册表里找到那个组件，
- * 再用组件自带的编码写成 JSON 来看。没装时什么也不做，它换了格式时当作没有唱片。
- */
+/** 读 NetMusic（网络音乐机）的唱片和歌单，认出是哪首歌，也把在线歌写成能刻进唱片的样子。没装时什么也不做。 */
 public final class NetMusicDiscs {
-    private static final String MOD = "netmusic";
-    private static final ResourceLocation INFO = ResourceLocation.fromNamespaceAndPath(MOD, "song_info");
     private static final int MOST = 500;
     private static final long MOST_LIST = 8 << 20;
 
@@ -48,30 +46,23 @@ public final class NetMusicDiscs {
 
     private NetMusicDiscs() {}
 
-    public static boolean present() { return ModList.get() != null && ModList.get().isLoaded(MOD); }
-
     /** 身上带着的唱片，同一首只列一次。拿在手上的在前。 */
     public static List<Disc> carried(Player player) {
-        if (!present() || player == null) return List.of();
+        if (!NetMusic.present() || player == null) return List.of();
         Map<String, Disc> out = new LinkedHashMap<>();
         List<ItemStack> all = new ArrayList<>(List.of(player.getMainHandItem(), player.getOffhandItem()));
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) all.add(player.getInventory().getItem(i));
         for (ItemStack stack : all) {
-            Disc disc = stack.isEmpty() ? null : read(stack);
+            Disc disc = read(stack);
             if (disc != null) out.putIfAbsent(disc.song.link(), disc);
         }
         return List.copyOf(out.values());
     }
 
-    private static Disc read(ItemStack stack) {
-        DataComponentType<?> type = BuiltInRegistries.DATA_COMPONENT_TYPE.get(INFO);
-        return type == null ? null : read(stack, type);
-    }
-
-    static <T> Disc read(ItemStack stack, DataComponentType<T> type) {
-        T value = stack.get(type);
-        if (value == null || type.codec() == null) return null;
-        return type.codec().encodeStart(JsonOps.INSTANCE, value).result().map(json -> read(json, false)).orElse(null);
+    /** 这张唱片上的歌。空白的和不是唱片的为 null。 */
+    static Disc read(ItemStack stack) {
+        JsonElement written = NetMusic.read(stack);
+        return written == null ? null : read(written, false);
     }
 
     /** 从 picked 起能一张张接着放的唱片。要连到陌生网站的，玩家没有点头就不排进去。 */
@@ -127,4 +118,56 @@ public final class NetMusicDiscs {
         }
         return new Disc(new OnlineSong(Site.DIRECT, "", name, artist, "", ms, "", url, null), host, null, listed);
     }
+
+    // ---- 刻录
+
+    /** NetMusic 放得出的录音。 */
+    private static final List<String> PLAYS = List.of(".mp3", ".flac", ".wav", ".aac", ".m4a");
+
+    /**
+     * 这首歌刻进唱片该写什么。唱片上只有网址，所以只有别人也取得到的在线歌能刻。
+     * 存进收件箱的在线歌也认得来处。要读录音的摘要，较慢。
+     *
+     * @throws IOException 刻不了的原因，可以直接给玩家看
+     */
+    public static Burn inscribe(Song song, OnlineCache cache, long durationMs) throws IOException {
+        var about = cache.about(song);
+        String link = about != null ? about.link() : cache.source(Sha256.of(song.audio())), title = song.stem(), artist = "";
+        if (about != null) {
+            title = about.title();
+            artist = about.artist() == null ? "" : about.artist();
+        } else if (!link.isEmpty()) {
+            Tags tags = Tags.read(song.audio());
+            int dash = title.lastIndexOf(" - ");
+            if (tags.title() != null && !tags.title().isBlank()) {
+                title = tags.title();
+                artist = tags.artist() == null ? "" : tags.artist();
+            } else if (dash > 0) {
+                artist = title.substring(dash + 3);
+                title = title.substring(0, dash);
+            }
+        }
+        if (link.isEmpty()) throw Told.io("disc.burn.local", title);
+        Site site = Site.DIRECT;
+        String id = "";
+        try {
+            OnlineLink from = OnlineLink.of(link);
+            if (from != null) {
+                site = from.site();
+                id = from.id();
+            }
+        } catch (IllegalArgumentException ignored) {
+            // 看不出扩展名的网址，也是直接指向录音的。
+        }
+        // 别的平台给的录音网址过几个小时就失效，刻上去也放不出来。
+        if (site != Site.NETEASE && site != Site.DIRECT) throw Told.io("disc.burn.site", title, site.title());
+        String file = song.file(), type = file.substring(file.lastIndexOf('.')).toLowerCase(Locale.ROOT);
+        if (site == Site.DIRECT && !PLAYS.contains(type)) throw Told.io("disc.burn.type", title, type.substring(1).toUpperCase(Locale.ROOT));
+        String url = site == Site.NETEASE ? "https://music.163.com/song/media/outer/url?id=" + id + ".mp3" : link;
+        if (url.length() > Burn.URL) throw Told.io("disc.burn.long", title);
+        List<String> artists = Arrays.stream(artist.split("[/\\u3001]")).map(String::strip).filter(a -> !a.isEmpty()).limit(Burn.ARTISTS).map(a -> cut(a, Burn.ARTIST)).toList();
+        return new Burn(url, cut(title, Burn.NAME), artists, (int)Math.max(1, Math.ceil(durationMs / 1000.0)));
+    }
+
+    private static String cut(String text, int most) { return text.length() > most ? text.substring(0, most) : text; }
 }

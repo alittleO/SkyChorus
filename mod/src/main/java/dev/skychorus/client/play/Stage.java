@@ -4,6 +4,8 @@ import dev.skychorus.client.audio.Inbox;
 import dev.skychorus.client.audio.SongPlayer;
 import dev.skychorus.client.audio.Speakers;
 import dev.skychorus.client.audio.Track;
+import dev.skychorus.client.compat.NetMusicDiscs;
+import dev.skychorus.client.compat.NetMusicPlayers;
 import dev.skychorus.client.config.Config;
 import dev.skychorus.client.depot.Depot;
 import dev.skychorus.client.depot.Parcel;
@@ -12,6 +14,7 @@ import dev.skychorus.client.lyrics.LyricStore;
 import dev.skychorus.client.online.Online;
 import dev.skychorus.client.online.OnlineSong;
 import dev.skychorus.client.sky.Cover;
+import dev.skychorus.client.sky.Palette;
 import dev.skychorus.client.sky.SkyRenderer;
 import dev.skychorus.client.station.Follower;
 import dev.skychorus.client.station.Follower.Order;
@@ -46,7 +49,7 @@ import net.minecraft.world.phys.Vec3;
 /**
  * 天空和耳机只有一份，这里决定此刻给谁用：玩家自己的随身听，还是世界广播。
  * 两边的状态分开存。世界广播来时随身听停在原处，广播结束或玩家否决后从那里接着放。
- * 跟随电脑播放器也算随身听的一种：声音不在这里，只有天空跟着走，广播来了就先让开。
+ * 跟随电脑播放器和附近的唱片机也算随身听的一种：声音不在这里，只有天空跟着走，广播来了就先让开。
  */
 public final class Stage {
     /** 对世界广播的态度：跟着听、在本机静音、不听广播只用随身听。只影响自己。 */
@@ -69,6 +72,7 @@ public final class Stage {
     private final SongPlayer songs;
     private final Program program;
     private final Desktop desktop;
+    private final NetMusicPlayers discs;
     private final Online online;
     private final SkyRenderer sky;
     private final Speakers speakers;
@@ -105,9 +109,10 @@ public final class Stage {
     private boolean due;
     private int misses;
 
-    public Stage(SongPlayer songs, Desktop desktop, Program program, SkyRenderer sky, Speakers speakers, StationClient station, Inbox inbox, Depot depot, Online online, Lyricist words, Supplier<PlayMode> mode) {
+    public Stage(SongPlayer songs, Desktop desktop, NetMusicPlayers discs, Program program, SkyRenderer sky, Speakers speakers, StationClient station, Inbox inbox, Depot depot, Online online, Lyricist words, Supplier<PlayMode> mode) {
         this.songs = songs;
         this.desktop = desktop;
+        this.discs = discs;
         this.program = program;
         this.online = online;
         this.sky = sky;
@@ -120,9 +125,12 @@ public final class Stage {
         store = words.store();
         words.connect(track -> online.cache().holds(track.song()), desktop::length);
         desktop.onSong(this::outside);
+        discs.onSong(this::spinning);
     }
 
     public Inbox inbox() { return inbox; }
+    /** 附近的 NetMusic 唱片机。 */
+    public NetMusicPlayers discs() { return discs; }
     /** 听到的位置和世界时钟对得怎么样。 */
     public Follower follower() { return follower; }
     /** 正在把广播里的歌凑齐。 */
@@ -139,7 +147,7 @@ public final class Stage {
         return heard == null && songs.track() != null ? songs.track().song() : null;
     }
 
-    /** 随身听里正显示的那一首，自己放的或电脑播放器的。没有时为 null。 */
+    /** 随身听里正显示的那一首，自己放的或别处在放的。没有时为 null。 */
     private Track shown() { return heard == null ? program.track() : null; }
 
     /** 随身听那一格写什么。没有歌时为 null。 */
@@ -154,11 +162,13 @@ public final class Stage {
     /** 随身听里那首歌有多长，没有时为 0。 */
     public long mineLength() { return bookmark != null ? bookmark.totalMs : shown() != null ? shown().durationMs() : 0; }
 
-    /** 随身听正在放，或者电脑播放器正在放。 */
+    /** 随身听正在放，或者天空跟着的那边正在放。 */
     public boolean minePlaying() { return shown() != null && !program.paused(); }
 
-    /** 天上现在跟着的是电脑播放器。 */
+    /** 天上现在跟着的是别处在放的歌，声音不从这里出。 */
     public boolean outside() { return program.outside(); }
+    public boolean onDesktop() { return program.onDesktop(); }
+    public boolean onDisc() { return program.onDisc(); }
 
     /** 正在取的那一首，前一首已经停了时才说。没有时为 null。 */
     public String coming() { return coming != null && heard == null && shown() == null ? coming.title() : null; }
@@ -169,11 +179,11 @@ public final class Stage {
     /** 有没有上一首和下一首可去。 */
     public boolean steps() { return heard == null && !outside() && queue.size() > 1; }
 
-    /** 这时能不能拖进度。电脑播放器自己报进度时，只能在那边拖。 */
-    public boolean seekable() { return heard == null && (songs.track() != null || outside() && desktop.guessed()); }
+    /** 这时能不能拖进度。电脑播放器自己报进度时，只能在那边拖。唱片机拖不了。 */
+    public boolean seekable() { return heard == null && (songs.track() != null || onDesktop() && desktop.guessed()); }
 
     public void seek(double ms) {
-        if (outside()) desktop.at(ms);
+        if (onDesktop()) desktop.at(ms);
         else songs.seek(ms);
     }
 
@@ -301,6 +311,29 @@ public final class Stage {
         words.outside(track, inbox, desktop.searchable());
     }
 
+    /** 跟上了附近的一台唱片机。封面只向它自己的平台要。 */
+    private void spinning(Track track, OnlineSong song) {
+        sky.retry();
+        words.disc(track, inbox, song);
+        online.picture(song, picture -> Thread.ofVirtual().start(() -> track.dress(Palette.of(picture), Cover.of(picture))));
+    }
+
+    /** 把随身听里的这首刻进身上的一张空白唱片。唱片由服务端来写，结果也由它说。 */
+    public void burn(Say say) {
+        Song mine = mine();
+        if (mine == null) {
+            say.line(Told.say("disc.burn.idle"));
+            return;
+        }
+        if (!station.burns()) {
+            say.line(Told.say(station.ready() ? "disc.burn.old" : "disc.burn.alone"));
+            return;
+        }
+        long ms = mineLength();
+        BooleanSupplier connected = depot.connection();
+        online.run(() -> NetMusicDiscs.inscribe(mine, online.cache(), ms), written -> { if (connected.getAsBoolean()) station.burn(written); }, say::line);
+    }
+
     /** 正有世界广播时点了自己的歌，就先听自己的。 */
     private void borrow() {
         if (listen != Listen.FOLLOW || chosen() == null) return;
@@ -360,10 +393,13 @@ public final class Stage {
         } else if (playable()) advance(queue.now(), false, true, say);
     }
 
-    /** 停下随身听，播放单留着。正在听的世界广播不受影响。没有在放自己的歌时，就是不再跟随电脑播放器。 */
+    /** 停下随身听，播放单留着。正在听的世界广播不受影响。没有在放自己的歌时，就是不再跟随电脑播放器，或者不看这张唱片。 */
     public void stop() {
         if (requests.stopPersonal()) depot.drop();
-        if (mine() == null && coming == null) desktop.enable(false);
+        if (mine() == null && coming == null) {
+            if (onDisc()) discs.dismiss();
+            else desktop.enable(false);
+        }
         forget();
         bookmark = null;
         if (heard == null) songs.stop();
@@ -377,6 +413,7 @@ public final class Stage {
         forget();
         queue.clear();
         desktop.stop();
+        discs.leave();
         depot.leave();
         heard = null;
         bookmark = null;

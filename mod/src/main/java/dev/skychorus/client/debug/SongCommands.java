@@ -136,7 +136,7 @@ public final class SongCommands {
 
     private int step(CommandContext<CommandSourceStack> context, boolean back) {
         if (!stage.steps()) {
-            say(context, stage.heard() != null ? Told.say("songs.air") : stage.outside() ? Told.say("songs.desktop") : Told.say("songs.alone"));
+            say(context, stage.heard() != null ? Told.say("songs.air") : outside(Told.say("songs.alone")));
             return 0;
         }
         stage.step(back, say(context));
@@ -173,9 +173,12 @@ public final class SongCommands {
         return 1;
     }
 
+    /** 天空跟着别处时，说清楚该去哪里操作。 */
+    private String outside(String otherwise) { return stage.onDesktop() ? Told.say("songs.desktop") : stage.onDisc() ? Told.say("songs.disc") : otherwise; }
+
     private boolean absent(CommandContext<CommandSourceStack> context) {
         if (songs.track() != null) return false;
-        say(context, stage.outside() ? Told.say("songs.desktop") : Told.say("songs.idle"));
+        say(context, outside(Told.say("songs.idle")));
         return true;
     }
 }

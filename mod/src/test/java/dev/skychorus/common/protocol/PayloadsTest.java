@@ -1,6 +1,7 @@
 package dev.skychorus.common.protocol;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import dev.skychorus.common.library.Catalog;
@@ -66,6 +67,14 @@ public class PayloadsTest {
         assertEquals("旧客户端跳过不认识的两项", new Old(SpeakerBook.Snapshot.EMPTY, List.of(), true, true), Old.CODEC.decode(b));
         Old.CODEC.encode(b, new Old(SpeakerBook.Snapshot.EMPTY, List.of(), true, true));
         assertEquals("旧服务端不说，就当不能改", new Payloads.State(SpeakerBook.Snapshot.EMPTY, List.of(), true, true, false, Optional.empty()), Payloads.State.CODEC.decode(b));
+    }
+
+    @Test
+    public void aDiscToBurnFits() {
+        trip(Payloads.Burn.CODEC, new Payloads.Burn("https://songs.example/a.mp3", "晚风", List.of(), 200));
+        var most = new Payloads.Burn("https://songs.example/" + "x".repeat(Payloads.Burn.URL - 22), "歌".repeat(Payloads.Burn.NAME), Collections.nCopies(Payloads.Burn.ARTISTS, "人".repeat(Payloads.Burn.ARTIST)), 86_400);
+        assertTrue(trip(Payloads.Burn.CODEC, most) < SERVERBOUND);
+        assertThrows("写得太长的不收", RuntimeException.class, () -> trip(Payloads.Burn.CODEC, new Payloads.Burn("u", "歌".repeat(Payloads.Burn.NAME + 1), List.of(), 1)));
     }
 
     @Test

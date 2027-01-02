@@ -104,6 +104,7 @@ public final class Config {
 
     public final Toggle online = toggle("online", false);
     public final Choice<Words> words = choice("lyrics.source", Words.AUTO);
+    public final Toggle netMusic = toggle("netmusic", true);
     public final Toggle desktop = toggle("desktop", false);
     public final Text desktopPlayer = add(new Text("desktop.player", this::save));
     public final Toggle desktopWeb = toggle("desktop.web", false);

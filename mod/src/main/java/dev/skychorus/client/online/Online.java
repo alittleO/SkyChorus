@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -29,6 +30,8 @@ import java.util.function.Consumer;
 public final class Online {
     private static final long MOST_AUDIO = 256L << 20;
     private static final int MOST_COVER = 8 << 20;
+    /** 只看一眼的封面，手上留这么多张。 */
+    private static final int PICTURES = 8;
 
     /** 正在取的一首。 */
     private static final class Fetch {
@@ -43,6 +46,7 @@ public final class Online {
     private final Web web;
     private final Map<Site, OnlineSource> sources = new EnumMap<>(Site.class);
     private final Executor work = Executors.newVirtualThreadPerTaskExecutor(), main;
+    private final Map<String, byte[]> pictures = new LinkedHashMap<>();
     private Fetch now;
     private int asked;
 
@@ -139,6 +143,26 @@ public final class Online {
             if (!kept) OnlineCache.empty(home);
             cache.trim((long)config.onlineCache.get() << 30);
         }
+    }
+
+    /** 只要一首歌的封面，不取录音。取过这首就用手上的。要不到时不叫 then。 */
+    public void picture(OnlineSong song, Consumer<byte[]> then) {
+        if (song.site() == Site.DIRECT) return;
+        String key = song.site() + "/" + song.id();
+        byte[] had = pictures.get(key);
+        if (had != null) {
+            then.accept(had);
+            return;
+        }
+        run(() -> {
+            Song kept = cache.load(song);
+            return kept != null && kept.cover() != null ? Files.readAllBytes(kept.cover()) : cover(whole(song));
+        }, got -> {
+            if (got == null) return;
+            if (pictures.size() >= PICTURES) pictures.remove(pictures.keySet().iterator().next());
+            pictures.put(key, got);
+            then.accept(got);
+        }, reason -> {});
     }
 
     /** 唱片上只写着歌名和歌手。向平台要一次完整的，才有封面，也知道是不是会员歌。 */

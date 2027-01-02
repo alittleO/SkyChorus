@@ -11,7 +11,9 @@ import dev.skychorus.client.lyrics.LyricQuery;
 import dev.skychorus.client.lyrics.LyricStore;
 import dev.skychorus.client.lyrics.LyricStore.Saved;
 import dev.skychorus.client.lyrics.NetEaseLyrics;
+import dev.skychorus.client.online.OnlineSong;
 import dev.skychorus.common.Told;
+import dev.skychorus.common.online.OnlineLink.Site;
 import dev.skychorus.common.song.Tags;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -32,7 +34,7 @@ import net.minecraft.client.Minecraft;
 
 /**
  * 给正在放的歌找歌词、换歌词。在客户端主线程调用。
- * 只有打开了联网补词、这首歌本来就是在线取来的，或者正跟随电脑播放器时，才会发出请求。
+ * 只有打开了联网补词、这首歌本来就是在线取来的，或者正跟随电脑播放器和唱片机时，才会发出请求。
  */
 public final class Lyricist {
     public static final int SHOWN = 8;
@@ -92,6 +94,54 @@ public final class Lyricist {
      * @param ask 这一首可以自动去问。网页标题要玩家同意才发出去
      */
     void outside(Track track, Inbox inbox, boolean ask) {
+        found(track, inbox, false, () -> {
+            if (!ask) return;
+            busy = track;
+            CompletableFuture.delayedExecutor(SETTLE_MS, TimeUnit.MILLISECONDS, Minecraft.getInstance()).execute(() -> {
+                if (busy != track) return;
+                busy = null;
+                if (config.desktop.get()) search(track, false, text -> {});
+            });
+        });
+    }
+
+    /**
+     * 跟上了一台唱片机。网易云的唱片写着编号，照着编号要，不会认错。
+     * 唱片上只有网址的，歌名是刻的人随手写的，玩家打开了联网补词才拿它去找。
+     */
+    void disc(Track track, Inbox inbox, OnlineSong song) {
+        found(track, inbox, true, () -> {
+            if (song.site() == Site.NETEASE && config.words.get() != Config.Words.LRCLIB) exact(track, new LyricMatch(NetEaseLyrics.NAME, Long.parseLong(song.id()), song.title(), song.artist(), song.album(), song.durationMs() / 1000.0, false, false, null));
+            else if (config.online.get()) search(track, false, text -> {});
+        });
+    }
+
+    /** 照着编号要一份。别的歌插进来也要完，唱片机接着放时就用得上。 */
+    private void exact(Track track, LyricMatch match) {
+        busy = track;
+        record Got(String key, LyricMatch full) {}
+        background(() -> {
+            String key = track.key();
+            LyricMatch full = complete(match);
+            if (full.text() != null) store.save(key, new Saved(full, false));
+            return new Got(key, full);
+        }, got -> {
+            if (busy == track) busy = null;
+            if (got.full.text() == null) {
+                missed.add(got.key);
+                return;
+            }
+            var words = Inbox.words(new Saved(got.full, false));
+            track.lyrics(words.lyrics(), words.origin());
+        }, reason -> { if (busy == track) busy = null; });
+    }
+
+    /**
+     * 别处在放的一首，先看手上有没有它的歌词。没有，这次启动里也没有白找过的，再去做 otherwise。
+     *
+     * @param always 看的时候换到了别的歌，也照样做完。在几台唱片机之间走来走去时，回来就有
+     */
+    private void found(Track track, Inbox inbox, boolean always, Runnable otherwise) {
         busy = track;
         LyricQuery query = LyricQuery.of(track.tags(), track.tags().title(), track.durationMs());
         record Found(Inbox.Words words, long ms, String key) {}
@@ -106,15 +156,9 @@ public final class Lyricist {
                 if (!found.words.lyrics().lines().isEmpty()) track.lyrics(found.words.lyrics(), found.words.origin());
                 matched.accept(track, found.ms);
             }
-            if (busy != track) return;
-            busy = null;
-            if (!found.words.lyrics().lines().isEmpty() || !ask || missed.contains(found.key)) return;
-            busy = track;
-            CompletableFuture.delayedExecutor(SETTLE_MS, TimeUnit.MILLISECONDS, Minecraft.getInstance()).execute(() -> {
-                if (busy != track) return;
-                busy = null;
-                if (config.desktop.get()) search(track, false, text -> {});
-            });
+            if (busy != track && !always) return;
+            if (busy == track) busy = null;
+            if (found.words.lyrics().lines().isEmpty() && !missed.contains(found.key)) otherwise.run();
         }, reason -> { if (busy == track) busy = null; });
     }
 

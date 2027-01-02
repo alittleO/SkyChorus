@@ -1,13 +1,7 @@
 package dev.skychorus.client.audio;
 
 import dev.skychorus.SkyChorus;
-import java.lang.reflect.Field;
-import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.sounds.SoundInstance;
-import net.minecraft.client.sounds.ChannelAccess.ChannelHandle;
-import net.minecraft.client.sounds.SoundEngine;
-import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.sounds.SoundSource;
 
 /**
@@ -16,7 +10,6 @@ import net.minecraft.sounds.SoundSource;
  */
 public final class MusicDuck {
     private static final float DOWN = 0.05f, UP = 0.035f;
-    private Field engine, channels;
     private boolean broken;
     private float level = 1;
 
@@ -40,20 +33,12 @@ public final class MusicDuck {
     private void apply() {
         if (broken) return;
         try {
-            if (engine == null) {
-                engine = SoundManager.class.getDeclaredField("soundEngine");
-                channels = SoundEngine.class.getDeclaredField("instanceToChannel");
-                engine.setAccessible(true);
-                channels.setAccessible(true);
-            }
-            Minecraft mc = Minecraft.getInstance();
-            float music = mc.options.getSoundSourceVolume(SoundSource.MUSIC), now = level;
-            for (Object o : ((Map<?, ?>)channels.get(engine.get(mc.getSoundManager()))).entrySet()) {
-                var entry = (Map.Entry<?, ?>)o;
-                if (!(entry.getKey() instanceof SoundInstance sound) || sound.getSource() != SoundSource.MUSIC) continue;
+            float music = Minecraft.getInstance().options.getSoundSourceVolume(SoundSource.MUSIC), now = level;
+            VanillaChannels.all().forEach((sound, handle) -> {
+                if (sound.getSource() != SoundSource.MUSIC) return;
                 float volume = Math.clamp(sound.getVolume() * music, 0f, 1f) * now;
-                ((ChannelHandle)entry.getValue()).execute(channel -> channel.setVolume(volume));
-            }
+                handle.execute(channel -> channel.setVolume(volume));
+            });
         } catch (ReflectiveOperationException | RuntimeException e) {
             broken = true;
             SkyChorus.LOG.warn("[SkyChorus] 压低背景音乐不可用，原版音乐保持原样", e);

@@ -90,6 +90,24 @@ public final class Payloads {
         public Type<Ask> type() { return TYPE; }
     }
 
+    /**
+     * 把一首在线歌刻进身上的空白 NetMusic 唱片。能不能刻由服务端决定。0.7.4 起才有，旧服务端收不到。
+     *
+     * @param url     别人的电脑也取得到的网址
+     * @param seconds 有多长
+     */
+    public record Burn(String url, String name, List<String> artists, int seconds) implements CustomPacketPayload {
+        /** 各样最长写多少，客户端发之前先截短。 */
+        public static final int URL = 1000, NAME = 200, ARTIST = 100, ARTISTS = 16;
+        public static final Type<Burn> TYPE = Payloads.name("burn");
+        public static final StreamCodec<ByteBuf, Burn> CODEC = StreamCodec.composite(
+                ByteBufCodecs.stringUtf8(URL), Burn::url, ByteBufCodecs.stringUtf8(NAME), Burn::name,
+                ByteBufCodecs.stringUtf8(ARTIST).apply(ByteBufCodecs.list(ARTISTS)), Burn::artists, ByteBufCodecs.VAR_INT, Burn::seconds, Burn::new);
+
+        @Override
+        public Type<Burn> type() { return TYPE; }
+    }
+
     /** 投稿回执。受理时带稿件编号，结束或拒绝时编号为空。和取件请求在同一网络线程顺序处理。 */
     public record Upload(int ticket, String submission, boolean wordsOnly) implements CustomPacketPayload {
         public static final Type<Upload> TYPE = name("upload");

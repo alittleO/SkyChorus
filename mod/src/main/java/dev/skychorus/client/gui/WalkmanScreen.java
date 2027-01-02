@@ -5,12 +5,12 @@ import static dev.skychorus.client.gui.Ui.GAP;
 import static dev.skychorus.client.gui.Ui.PAD;
 import static dev.skychorus.client.gui.Ui.TIGHT;
 
-import dev.skychorus.client.compat.NetMusicDiscs;
 import dev.skychorus.client.config.Presets;
 import dev.skychorus.client.gui.Shapes.Icon;
 import dev.skychorus.client.play.Stage.Listen;
 import dev.skychorus.client.sky.FontFolder;
 import dev.skychorus.client.sky.SkyLayout;
+import dev.skychorus.common.compat.NetMusic;
 import dev.skychorus.common.content.SkyContent;
 import dev.skychorus.common.song.Song;
 import dev.skychorus.common.station.Broadcast;
@@ -68,7 +68,7 @@ final class WalkmanScreen extends DeviceScreen {
         rows = new SettingRows(studio.config());
         online = new OnlineShelf(studio, this, shelf::reload);
         desktop = new DesktopRows(studio, this, rows);
-        discs = new DiscShelf(studio, this);
+        discs = new DiscShelf(studio, this, rows);
         fonts = new FontMenu(studio, this, false);
         letters = new FontMenu(studio, this, true);
         submit = new SubmitRows(studio, this, () -> pane.rows(rows()));
@@ -81,7 +81,7 @@ final class WalkmanScreen extends DeviceScreen {
     @Override
     protected void build() {
         int y = body(), foot = foot(true), half = (int)(w * 0.42f), x = left + PAD, right = x + half + GAP, rightWidth = left + w - PAD - right;
-        List<Source> sources = NetMusicDiscs.present() ? List.of(Source.values()) : List.of(Source.MINE, Source.ONLINE, Source.DESKTOP);
+        List<Source> sources = NetMusic.present() ? List.of(Source.values()) : List.of(Source.MINE, Source.ONLINE, Source.DESKTOP);
         if (!sources.contains(source)) source = Source.MINE;
         tabs(x, y, half, sources, s -> tr("source." + s.name().toLowerCase(Locale.ROOT)), s -> source == s, s -> {
             source = s;
@@ -137,7 +137,7 @@ final class WalkmanScreen extends DeviceScreen {
         addRenderableOnly((g, mx, my, p) -> {
             String song = studio.stage().mineTitle();
             sleeve.draw(g, studio.stage().mineCover(), art, bar + 1, SLEEVE, song != null, studio.config().calm.get());
-            String player = studio.stage().outside() ? studio.desktop().player() : null, side = player == null ? "" : tr("desktop.from", player).getString();
+            String player = studio.stage().onDesktop() ? studio.desktop().player() : null, side = studio.stage().onDisc() ? tr("disc.held").getString() : player == null ? "" : tr("desktop.from", player).getString();
             int rest = room - (side.isEmpty() ? 0 : font.width(side) + GAP);
             String coming = studio.stage().coming();
             Ui.clipped(g, font, song != null ? song : coming != null ? tr("stage.fetching", coming).getString() : tr("walkman.idle").getString(), from, bar + 3, rest, song == null ? Ui.SOFT : Ui.TEXT);
@@ -145,7 +145,7 @@ final class WalkmanScreen extends DeviceScreen {
         });
     }
 
-    /** 上一首、播放、下一首、停止、播放模式。电脑播放器只读不控，跟着它时前三个按不动，停止就是不再跟随。 */
+    /** 上一首、播放、下一首、停止、播放模式。电脑播放器和唱片机只读不控，跟着它们时前三个按不动，停止就是不再跟随。 */
     private void transport(int x, int bar) {
         var stage = studio.stage();
         int step = SMALL + APART, next = x + step + SLEEVE + APART;
@@ -383,6 +383,7 @@ final class WalkmanScreen extends DeviceScreen {
             followed = desktop.state();
             follow.rows(desktop.rows(follow.getWidth()));
         }
+        if (source == Source.DISCS) discs.tick();
         if (banner != wantsBanner()) rebuildWidgets();
         else if (tab == Tab.LYRICS && candidates != studio.words().candidates().size()) pane.rows(rows());
         else if (tab == Tab.SUBMIT && (version != studio.station().version() || !Objects.equals(mine, studio.stage().mine()))) {

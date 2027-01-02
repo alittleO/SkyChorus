@@ -54,7 +54,7 @@ final class DesktopRows {
         out.add(Row.note(() -> tr(d.paused() ? "desktop.paused" : "desktop.playing", d.player() == null ? "" : d.player()), Ui.TEXT));
         out.add(Row.note(this::words, Ui.SOFT));
         out.add(Row.step(tr("desktop.offset"), () -> offset(d.offset()), way -> d.offset(d.offset() + way * (Screen.hasShiftDown() ? FAST : STEP))).hint(tr("desktop.offset.hint")));
-        out.add(Row.button(() -> tr("desktop.words"), () -> studio.words().fetch(screen.say())).when(() -> studio.stage().outside() && !studio.words().searching()));
+        out.add(Row.button(() -> tr("desktop.words"), () -> studio.words().fetch(screen.say())).when(() -> studio.stage().onDesktop() && !studio.words().searching()));
         if (d.browser()) out.add(rows.of(studio.config().desktopWeb).hint(tr("desktop.web.hint")));
         if (d.guessed()) {
             Row.words(out, tr(d.lost() ? "desktop.lost" : "desktop.guessed"), d.lost() ? Ui.WARN : Ui.FAINT, w);

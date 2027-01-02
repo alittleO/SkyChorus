@@ -27,13 +27,17 @@ public final class StationClient {
     private Payloads.Limits limits;
     private Catalog catalog = Catalog.EMPTY;
     private volatile TimeSync sync = new TimeSync();
-    private boolean local, uploadReceipts;
+    private boolean local, uploadReceipts, burns;
     private long asked;
     private int count, version;
 
-    /** @param local 集成服务端就在同一个程序里，时钟直接共用 */
-    public void join(boolean local, Payloads.Limits limits, boolean uploadReceipts) {
+    /**
+     * @param local 集成服务端就在同一个程序里，时钟直接共用
+     * @param burns 服务端会刻 NetMusic 唱片
+     */
+    public void join(boolean local, Payloads.Limits limits, boolean uploadReceipts, boolean burns) {
         this.uploadReceipts = uploadReceipts;
+        this.burns = burns;
         this.local = local;
         this.limits = limits;
         sync = new TimeSync();
@@ -59,7 +63,7 @@ public final class StationClient {
     }
 
     public void leave() {
-        uploadReceipts = false;
+        uploadReceipts = burns = false;
         state = null;
         limits = null;
         catalog = Catalog.EMPTY;
@@ -74,6 +78,8 @@ public final class StationClient {
     /** 服务端会不会改投稿的上限。0.7.2 和更早的不会。 */
     public boolean adjustable() { return state != null && state.limits().isPresent(); }
     public boolean uploadReceipts() { return uploadReceipts; }
+    /** 服务端会不会刻 NetMusic 唱片。0.7.3 和更早的不会。 */
+    public boolean burns() { return burns; }
     public Snapshot book() { return state == null ? Snapshot.EMPTY : state.book(); }
     /** 投稿的上限，还没连上时为 null。 */
     public Payloads.Limits limits() { return limits; }
@@ -113,4 +119,6 @@ public final class StationClient {
     }
 
     public void ask(LibraryAction action) { if (ready()) PacketDistributor.sendToServer(new Payloads.Ask(action)); }
+
+    public void burn(Payloads.Burn song) { if (burns) PacketDistributor.sendToServer(song); }
 }

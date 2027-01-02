@@ -5,6 +5,7 @@ import dev.skychorus.client.audio.Inbox;
 import dev.skychorus.client.audio.MusicDuck;
 import dev.skychorus.client.audio.SongPlayer;
 import dev.skychorus.client.audio.Speakers;
+import dev.skychorus.client.compat.NetMusicPlayers;
 import dev.skychorus.client.config.Config;
 import dev.skychorus.client.debug.ConfigCommands;
 import dev.skychorus.client.debug.LyricCommands;
@@ -31,6 +32,7 @@ import dev.skychorus.client.sky.SkyRenderer;
 import dev.skychorus.client.sky.SubtitleLayer;
 import dev.skychorus.client.station.StationClient;
 import dev.skychorus.common.Told;
+import dev.skychorus.common.compat.NetMusic;
 import dev.skychorus.common.content.Devices;
 import dev.skychorus.common.protocol.Clock;
 import dev.skychorus.common.protocol.Line;
@@ -60,6 +62,7 @@ import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.sound.PlayStreamingSourceEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.GameShuttingDownEvent;
@@ -76,7 +79,8 @@ public final class SkyChorusClient {
     private final Inbox inbox = new Inbox(game, System.getProperty("skychorus.inbox"));
     private final Depot depot = new Depot(game, inbox, config, Util.ioPool());
     private final Desktop desktop = new Desktop(config);
-    private final Program program = new Program(songs, desktop);
+    private final NetMusicPlayers discs = new NetMusicPlayers(config);
+    private final Program program = new Program(songs, desktop, discs);
     private final Web web = new Web();
     private final Online online = new Online(new OnlineCache(game), config, web, Minecraft.getInstance());
     private final Stage stage;
@@ -84,7 +88,7 @@ public final class SkyChorusClient {
     public SkyChorusClient(IEventBus modBus) {
         var sky = new SkyRenderer(program, config);
         var words = new Lyricist(program, config, new LyricStore(game), List.of(new NetEaseLyrics(new NetEase(web)), new LrcLib()));
-        stage = new Stage(songs, desktop, program, sky, speakers, station, inbox, depot, online, words, config.playMode::get);
+        stage = new Stage(songs, desktop, discs, program, sky, speakers, station, inbox, depot, online, words, config.playMode::get);
         var screens = new DeviceScreens(new Studio(config, songs, program, sky, stage, words, station, depot, desktop, online));
         Devices.connect(screens);
         StationNet.client(receiver(screens));
@@ -106,6 +110,7 @@ public final class SkyChorusClient {
         });
         NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, sky::stage);
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> tick());
+        if (NetMusic.present()) NeoForge.EVENT_BUS.addListener(PlayStreamingSourceEvent.class, discs::started);
         NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, e -> {
             station.leave();
             stage.leave();
@@ -138,7 +143,7 @@ public final class SkyChorusClient {
                 boolean local = mc.hasSingleplayerServer();
                 String host = local || mc.getCurrentServer() == null ? "local" : ServerAddress.parseString(mc.getCurrentServer().ip).getHost();
                 depot.join(host, w.server(), local, w.mirror(), w.purge(), line(connection));
-                station.join(local, w.limits(), connection.hasChannel(Payloads.Upload.TYPE));
+                station.join(local, w.limits(), connection.hasChannel(Payloads.Upload.TYPE), connection.hasChannel(Payloads.Burn.TYPE));
             }
 
             @Override
@@ -187,8 +192,9 @@ public final class SkyChorusClient {
         Camera ear = mc.gameRenderer.getMainCamera();
         if (mc.level != null && ear.isInitialized()) speakers.tick(mc.level, ear.getPosition());
         desktop.tick(mc.level != null);
+        discs.tick(program.vacant());
         if (mc.level != null) stage.tick();
-        // 停止、暂停、放完或关掉这一项，都会回到原来的音量。电脑播放器在放歌时也让一让。
+        // 停止、暂停、放完或关掉这一项，都会回到原来的音量。电脑播放器和唱片机在放歌时也让一让。
         duck.tick(config.duck.get() && (songs.sounding() || stage.outside() && stage.minePlaying()) ? config.duckTo.part() : 1);
     }
 }

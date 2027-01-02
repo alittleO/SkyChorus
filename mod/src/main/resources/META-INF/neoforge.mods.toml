@@ -6,7 +6,7 @@ issueTrackerURL="https://github.com/alittleO/SkyChorus/issues"
 
 [[mods]]
 modId="skychorus"
-version="0.7.3+mc1.21.1"
+version="0.7.4+mc1.21.1"
 displayName="SkyChorus · 天际回响"
 authors="alittleO"
 displayURL="https://github.com/alittleO/SkyChorus"
@@ -15,11 +15,11 @@ logoBlur=false
 description='''
 Your music, its synced lyrics and a little starlight, up in the Minecraft sky.
 
-Listen on your own with the Sky Walkman, or let everyone look up at once with the Cosmic Flicker. Place Broadcast Speakers where the sound should come from, and look after all of them with the Sophon. Plays files from your computer and public songs online, or follows the music player already running on your PC.
+Listen on your own with the Sky Walkman, or let everyone look up at once with the Cosmic Flicker. Place Broadcast Speakers where the sound should come from, and look after all of them with the Sophon. Plays files from your computer and public songs online, or follows the music player already running on your PC. With NetMusic installed, its music players light up the sky too, and online songs can be burned onto its discs.
 
 Made to work with Sodium, Iris shaders and Voxy. No mixins.
 
-把歌曲、同步歌词和一点星光放进世界的天空。天际随身听自己听，宇宙闪烁仪让全世界一起抬头，广播喇叭放到哪里响到哪里，智子统管所有音响。能放本地文件和公开的在线曲目，也能跟随电脑上正在放歌的播放器。
+把歌曲、同步歌词和一点星光放进世界的天空。天际随身听自己听，宇宙闪烁仪让全世界一起抬头，广播喇叭放到哪里响到哪里，智子统管所有音响。能放本地文件和公开的在线曲目，也能跟随电脑上正在放歌的播放器。装了 NetMusic（网络音乐机），它的唱片机一响，天空就亮起歌词，在线歌也能刻进它的唱片。
 '''
 
 [[dependencies.skychorus]]
@@ -33,5 +33,12 @@ side="BOTH"
 modId="minecraft"
 type="required"
 versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+
+# 装了就多几样功能，不装一切照常。
+[[dependencies.skychorus]]
+modId="netmusic"
+type="optional"
 ordering="NONE"
 side="BOTH"

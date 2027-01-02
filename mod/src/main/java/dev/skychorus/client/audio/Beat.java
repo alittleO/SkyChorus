@@ -10,11 +10,11 @@ public final class Beat {
         public static final Level QUIET = new Level(0, 0);
     }
 
-    private static final int BLOCK = 512, KEEP = 256;
+    private static final int BLOCK = 512;
 
     private record Entry(long block, Level level) {}
 
-    private final Entry[] ring = new Entry[KEEP];
+    private final Entry[] ring;
     private final int rate;
     private final float low;
     private int filled;
@@ -23,8 +23,13 @@ public final class Beat {
     private double bassSum, sum;
     private float bassPeak = 0.02f, peak = 0.05f, bassMean, bass, loudness;
 
-    Beat(int sampleRate) {
+    /** 自己放歌时只提前混好不到一秒。 */
+    Beat(int sampleRate) { this(sampleRate, 2); }
+
+    /** @param ahead 声音最多提前多少秒送来 */
+    Beat(int sampleRate, int ahead) {
         rate = sampleRate;
+        ring = new Entry[Math.max(256, rate * ahead / BLOCK + 8)];
         low = 1 - (float)Math.exp(-2 * Math.PI * 130 / sampleRate);
     }
 
@@ -58,14 +63,14 @@ public final class Beat {
         bassMean += (part - bassMean) * (1 - (float)Math.exp(-seconds / 1.2));
         bass = hit > bass ? bass + (hit - bass) * (1 - (float)Math.exp(-seconds / 0.03)) : bass * (float)Math.exp(-seconds / 0.38);
         loudness += (now / peak - loudness) * (1 - (float)Math.exp(-seconds / 0.7));
-        ring[(int)(block % KEEP)] = new Entry(block, new Level(Math.clamp(bass, 0f, 1f), Math.clamp(loudness, 0f, 1f)));
+        ring[(int)(block % ring.length)] = new Entry(block, new Level(Math.clamp(bass, 0f, 1f), Math.clamp(loudness, 0f, 1f)));
     }
 
     synchronized Level at(double ms) {
         long wanted = Math.max(0, Math.round(ms * rate / 1000) / BLOCK);
         // 刚跳播或刚开始时还没有分析到，往前找最近的一格。
         for (long k = wanted; k >= 0 && k > wanted - 4; k--) {
-            Entry e = ring[(int)(k % KEEP)];
+            Entry e = ring[(int)(k % ring.length)];
             if (e != null && e.block == k) return e.level;
         }
         return Level.QUIET;
